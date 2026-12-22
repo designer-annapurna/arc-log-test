@@ -1,10 +1,10 @@
 {
-  "build": 29966314,
-  "made": "23 Dec 04:04 IST",
-  "client": "v156",
-  "clientCommit": "7a87952",
+  "build": 29966325,
+  "made": "23 Dec 04:15 IST",
+  "client": "v157",
+  "clientCommit": "164cabf",
   "admin": "v204",
   "adminCommit": "7f3192b",
   "database": "arc-log-test",
-  "note": "Abhi live wali hi version (v156). Test link pakka karne ke liye."
+  "note": "Nayi splash: phone ke logo se plate banti hai, poora animation chalta hai, tap se skip hota hai"
 }

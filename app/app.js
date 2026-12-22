@@ -5600,11 +5600,15 @@ setInterval(verCheck, 15 * 60000); setTimeout(verCheck, 3000);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 /* v134: clean update query param & dismiss theme-matched splash screen */
 try { const cu = new URL(location.href); if (cu.searchParams.has('_u')) { cu.searchParams.delete('_u'); history.replaceState(history.state, '', cu.pathname + cu.search + cu.hash); } } catch (e) { }
-/* the app opens through the plate's hole. The splash never holds the app back: on a very fast start the plate finishes rolling in while it already opens; with reduced motion the splash just goes */
-const hideSplash = () => { const sp = $('appSplash'); if (!sp || sp.classList.contains('out')) return;
+/* the app opens through the plate's hole. Opened from closed: the whole opening plays (SPLASH_MS + 0.38 s zoom, about 1.2 s) while the app loads behind it; a tap skips it. After a reload or an update, or with reduced motion, it goes as soon as the app is ready */
+const SPLASH_MS = 850; let splashReady = false;
+const hideSplash = force => { const sp = $('appSplash'); if (!sp || sp.classList.contains('out')) return; splashReady = true;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  try { sp.querySelectorAll('.sp-roll,.sp-disc').forEach(x => x.getAnimations().forEach(a => { if (a.playState === 'running') a.updatePlaybackRate(3); })); } catch (e) { }
+  if (force !== true && !still && !sp.dataset.skip && !sp.classList.contains('quick')) { let t = SPLASH_MS; try { t = sp.querySelector('.sp-face').getAnimations()[0].currentTime || 0; } catch (e) { }
+    if (t < SPLASH_MS) { setTimeout(() => hideSplash(true), SPLASH_MS - t); return; } }
+  try { sp.querySelectorAll('.sp-face,.sp-disc').forEach(x => x.getAnimations().forEach(a => a.finish())); } catch (e) { }   /* skipped half way: the plate is there at once */
   sp.classList.add('out', still ? 'fade' : 'zoom'); setTimeout(() => sp.remove(), still ? 320 : 400); };
+if ($('appSplash')) $('appSplash').addEventListener('click', () => { if (splashReady) hideSplash(true); });
 setTimeout(hideSplash, 2500);
 /* fast start: show the last account's data from this phone while the cloud connects */
 (() => { let last = null; try { last = JSON.parse(localStorage.getItem('arclog_last')); } catch (e) { }
