@@ -2,8 +2,8 @@
    Reads: access, admin_notes, pt, payments, config on every start (kept on the phone for a fast start), the rest when a page needs it.
    Writes: same documents and fields as before, the client app reads them. Only the admin account may write: the Firestore rules decide that,
    not this file (so no email address stands in this public code). Every write is one batch (all of it or nothing) and gives up after 15 s with a clear message. */
-import * as K from './coach.js?v=29966336';
-import { tr } from './lang.js?v=29966336';
+import * as K from './coach.js?v=29966373';
+import { tr } from './lang.js?v=29966373';
 const { DAY, now, ymdA, ymdT, itCalc, tpEx, tpRun, tpClone, dpClone, fixA } = K;
 const V = '13.5.1', FB = `https://www.gstatic.com/firebasejs/${V}/`;
 const { initializeApp } = await import(FB + 'firebase-app.js');

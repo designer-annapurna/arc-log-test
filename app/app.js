@@ -2753,6 +2753,27 @@ async function storyImage(r) {
   g.font = '600 30px "Fira Sans", sans-serif'; g.fillText('TEST VERSION', W / 2, H - 118); g.textAlign = 'left';
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/png'));
 }
+/* v158: what the overlays in story.js show, from the finished workout. Numbers the workout does not have stay empty and the overlays that need them are hidden. */
+function storyData(r) {
+  const lg = r.log, items = (lg.items || []).map(it => ({ e: exById(it.ex), T: exType(exById(it.ex)), sets: it.sets.filter(s => s.done) })).filter(x => x.sets.length);
+  const vol = volOf(lg), km = kmOf(lg), sec = items.filter(x => x.T.k === 'kt').reduce((a, x) => a + x.sets.reduce((b, s) => b + (+s.km > 0 ? +s.r || 0 : 0), 0), 0);
+  const run = km > 0 && (!vol || items.every(x => x.T.k === 'kt')), sets = items.reduce((a, x) => a + x.sets.length, 0);
+  const secs = run && sec ? sec : (lg.end - lg.start) / 1000, d = new Date(lg.start), date = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase();
+  const bestOf = x => x.sets.reduce((a, s) => !a || setKey(x.T, s) > setKey(x.T, a) ? s : a, null), up = s => String(s).toUpperCase();
+  const lifts = items.filter(x => x.T.k === 'wr').map(x => { const b = bestOf(x), prev = bests(x.e.id, lg.start).w; return { name: x.e.name, equip: x.e.equip, w: +b.w || 0, r: +b.r || 0, prev, pr: prev > 0 && b.w > prev, sets: x.sets.filter(s => s.w > 0).map(s => [+s.w, +s.r || 0]) }; }).filter(x => x.w > 0).sort((a, b) => b.pr - a.pr || b.w - a.w);
+  const runRec = items.filter(x => x.T.k === 'kt').map(x => ({ name: x.e.name, v: Math.max(...x.sets.map(s => +s.km || 0)), prev: runBests(x.e.id, lg.start).km, u: 'KM' })).find(x => x.prev > 0 && x.v > x.prev);
+  const top = lifts[0], big = run ? String(+km.toFixed(2)) : vol ? kg(vol) : String(sets), bigU = run ? 'KM' : vol ? 'KG' : 'SETS';
+  const pace = run && sec ? paceTxt(sec / km).replace(' /km', '') : '', dur = fmtDur(secs), min = Math.max(1, Math.round(secs / 60)), name = String(r.name || 'Workout').trim();
+  const rows = items.map(x => { const b = bestOf(x), v = x.sets.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0), k = x.sets.reduce((a, s) => a + (+s.km || 0), 0);
+    return { name: x.e.name, right: k ? kmTxt(k) : v ? kg(v) : x.sets.length + '×', sub: x.T.k === 'kt' ? `${fmtDur(x.sets.reduce((a, s) => a + (+s.r || 0), 0))} · ${paceTxt(runPace(b))}` : `${x.sets.length} ${x.sets.length === 1 ? 'set' : 'sets'} · best ${fmtSet(x.e, b)}` }; });
+  const runs = km > 0 ? { big: String(+km.toFixed(2)), dur: sec ? fmtDur(sec) : dur, pace: sec ? paceTxt(sec / km).replace(' /km', '') : '' } : null;   /* the run alone, also inside a weights workout */
+  const cover = run ? { v: `${big} KM`, name, sub: [dur, pace && pace + ' /KM'].filter(Boolean).join('  ·  ') } : top ? { v: `${kg(top.w)} KG`, name: top.name, sub: `${top.r} REPS${top.pr ? L(', NAYA RECORD', ', NEW RECORD') : ''}` } : { v: `${sets} SETS`, name: rows[0] ? rows[0].name : name, sub: rows[0] ? up(rows[0].sub) : '' };
+  const lines = !run && runs ? [`${big} KG TOTAL`, `${runs.big} KM RUN`] : run ? [`TIME ${dur}`, pace ? `PACE ${pace} /KM` : ''].filter(Boolean) : [vol ? `${big} KG TOTAL` : `${rows.length} EXERCISES`, L(`${sets} SETS, ${min} MINUTE`, `${sets} SETS, ${min} MINUTES`)];
+  const punch = run ? (runRec ? L('Ab tak ka sabse lamba run!', 'My longest run yet!') : pace ? `Pace ${pace} /km` : date) : top ? `${top.name} ${kg(top.w)} kg${top.pr ? L('. Naya record!', '. New record!') : ` × ${top.r}`}` : rows[0] ? `${rows[0].name}, ${rows[0].sub.split('best ').pop()}` : name;
+  return { run, runs, mix: !!runs && !run, name, date, day: date.split(' ').slice(0, 2).join(' '), dur, min, sets, vol, big, bigU, pace, rows, cover, lines, punch,
+    rec: run ? runRec : top && top.pr ? { name: top.name, v: top.w, prev: top.prev, u: 'KG' } : runRec,
+    bar: lifts.filter(x => x.equip === 'Barbell' && x.w >= 20 && !/t-?bar|landmine/i.test(x.name)).sort((a, b) => b.w - a.w)[0], steps: lifts.find(x => x.sets.length > 2 || x.sets.length === 2 && x.sets[0][0] !== x.sets[1][0]) };
+}
 /* v140: Story Studio — Portrait 35mm Film overlay (760x1140) with viewfinder crosshair */
 async function storyOverlayStudio(r) {
   try { await document.fonts.load('80px Anton'); await document.fonts.load('800 40px "Fira Sans"'); await document.fonts.load('600 40px "Fira Sans"'); } catch (x) { }
@@ -2791,6 +2812,7 @@ async function storyOverlayStudio(r) {
   const musMax = musRows[0] ? musRows[0][1] : 1;
   const topLift = [...exRows].sort((a, b) => b.bestW - a.bestW).find(x => x.bestW > 0) || exRows.find(x => x.best) || exRows[0] || null;
   const exThumbs = {};
+  const SD = lg && window.STORY ? storyData(r) : null, isNew = st => !!SD && STORY.has(st);
   const FREE_W = 540, FREE_H = 680;
   const mkSlot = (i = 0) => {
     const col = i % 2, row = Math.floor(i / 2) % 3;
@@ -2825,6 +2847,13 @@ async function storyOverlayStudio(r) {
     ['cinema', 'Cinema'], ['widget', 'iOS Widget'], ['pulse', 'Arc Gauge'],
     ['muscles', 'Muscle Map'], ['film', '35mm Film'], ['kinetic', 'Poster']
   ];
+  if (SD) LAYOUTS.unshift(...STORY.styles.filter(x => STORY.ok(x[0], SD)).map(([k, hi, en]) => [k, L(hi, en)]));   /* v158: only the ones this workout can fill */
+  /* where a layout starts; a layout the user has not moved goes to its own place when another one is picked */
+  const homeOf = st => isNew(st) ? STORY.at(st, SD) : { x: 0.5, y: st === 'film' ? 0.50 : 0.62, s: 1 };
+  style = LAYOUTS[0][0];   /* opens on the first one that fits: Naya Record after a record */
+  const goHome = () => { const h = homeOf(style); ox = h.x; oy = h.y; oScale = h.s; oRot = 0; };
+  const atHome = () => { const h = homeOf(style); return Math.abs(ox - h.x) < 0.001 && Math.abs(oy - h.y) < 0.001 && oScale === h.s && !oRot; };
+  goHome();
   const COLLAGES = [['1', '1 Photo'], ['free', 'Free'], ['2v', '2 Split'], ['2h', '2 Side'], ['3', '3 Grid'], ['4', '4 Grid']];
   const ACCS = [['neon', 'Neon'], ['gold', 'Gold'], ['cyan', 'Cyan'], ['dark', 'Ink']];
   const SURFS = [['clear', 'Transparent'], ['border', 'Border'], ['solid', 'Solid']];
@@ -2909,7 +2938,7 @@ async function storyOverlayStudio(r) {
     g.restore(); return true;
   };
   const cardRowsCount = Math.max(1, exRows.length);
-  const boxOf = () => style === 'card' ? [860, 290 + cardRowsCount * 116 + 100] : style === 'strava' ? [580, 560] : style === 'side' ? [680, 440] : style === 'cinema' ? [920, 210] : style === 'widget' ? [760, 420] : style === 'pulse' ? [660, 420] : style === 'checklist' ? [820, 200 + Math.min(5, exRows.length) * 60 + 80] : style === 'muscles' ? [840, 200 + musRows.length * 60 + 80] : style === 'film' ? [760, 1140] : [920, 380];
+  const boxOf = () => isNew(style) ? STORY.box(style, SD) : style === 'card' ? [860, 290 + cardRowsCount * 116 + 100] : style === 'strava' ? [580, 560] : style === 'side' ? [680, 440] : style === 'cinema' ? [920, 210] : style === 'widget' ? [760, 420] : style === 'pulse' ? [660, 420] : style === 'checklist' ? [820, 200 + Math.min(5, exRows.length) * 60 + 80] : style === 'muscles' ? [840, 200 + musRows.length * 60 + 80] : style === 'film' ? [760, 1140] : [920, 380];
   const drawChecker = (g, W, H) => {
     const s = Math.max(24, Math.round(W / 24));
     g.fillStyle = '#1b2029'; g.fillRect(0, 0, W, H);
@@ -3058,6 +3087,7 @@ async function storyOverlayStudio(r) {
         g.restore();
       }
     }
+    if (!onlyOverlay && pFilter !== 'sticker' && isNew(style)) STORY.shade(g, style, W, H, accent === 'dark');
     const cx = ox * W, cy = oy * H;
     g.save(); g.translate(cx, cy); g.rotate(oRot); g.scale(k, k); g.textBaseline = 'alphabetic';
     const hasSh = surface === 'clear';
@@ -3074,11 +3104,16 @@ async function storyOverlayStudio(r) {
       ...(runTimeStr ? [['TIME', runTimeStr]] : [])
     ].slice(0, 3) : [
       ...(vol ? [['VOLUME', vol + ' kg']] : []),
+      ...(runKm > 0 ? [['DISTANCE', runDistStr]] : []),   /* v158: a run inside a weights workout shows too */
       ...(dur ? [['TIME', dur]] : []),
       ['SETS', String(sets)],
       ...(!vol || !dur ? [['EXERCISES', String(r.items.length)]] : [])
     ].slice(0, 3);
-    if (style === 'card') {
+    if (isNew(style)) {
+      const bare = STORY.bare(style), [bw, bh] = boxOf();
+      if (bare) drawBox(g, -bw / 2, -bh / 2, bw, bh, 40, P);
+      STORY.draw(g, style, P, SD, { ink: accent === 'dark', haze: !onlyOverlay && pFilter !== 'sticker' && !(bare && surface === 'solid') });
+    } else if (style === 'card') {
       const rows = exRows.slice(0, 6);
       const cw = 860, headH = 274, rowH = 116, footH = 104, ch = headH + Math.max(1, rows.length) * rowH + footH;
       drawBox(g, -cw / 2, -ch / 2, cw, ch, 40, P);
@@ -3408,8 +3443,8 @@ async function storyOverlayStudio(r) {
         <button type="button" class="ov-chip" data-a="rst">↺ ${L('Reset', 'Reset')}</button>
         ${cur.photo ? `<button type="button" class="ov-chip" data-a="rmPhoto">✕ ${L('Remove', 'Remove')}</button>` : ''}`;
     } else if (tab === 'style') {
-      trayEl.innerHTML = SURFS.map(([k, lb]) => `<button type="button" class="ov-chip${surface === k ? ' on' : ''}" data-sf="${k}">${lb}</button>`).join('')
-        + '<span class="ov-sep"></span>'
+      trayEl.innerHTML = (isNew(style) && !STORY.bare(style) ? [] : SURFS).map(([k, lb]) => `<button type="button" class="ov-chip${surface === k ? ' on' : ''}" data-sf="${k}">${lb}</button>`).join('')
+        + (isNew(style) && !STORY.bare(style) ? '' : '<span class="ov-sep"></span>')
         + ACCS.map(([k, lb]) => `<button type="button" class="ov-dot${accent === k ? ' on' : ''}" data-ac="${k}" style="--dc:${PAL[k].dot}" aria-label="${lb}"></button>`).join('')
         + '<span class="ov-sep"></span>'
         + bgSwatches();
@@ -3425,6 +3460,7 @@ async function storyOverlayStudio(r) {
     drawScene(ctx, cv.width, cv.height, false, false);
   };
   renderTray(); paint();
+  if (SD) Promise.all(['500 25px "Fira Mono"', '700 25px "Fira Mono"'].map(f => document.fonts.load(f))).then(() => { if (style === 'bill' && m.isConnected) paint(); }).catch(() => { });   /* the bill's font */
   setTimeout(() => { if (hint) hint.style.opacity = '0'; }, 2800);
   /* Preload exercise thumbnails for Arc Card overlay */
   Promise.all(exRows.map(er => new Promise(res => {
@@ -3533,7 +3569,7 @@ async function storyOverlayStudio(r) {
     const cos = Math.cos(-oRot), sin = Math.sin(-oRot);
     const lx = (dx * cos - dy * sin) / oScale, ly = (dx * sin + dy * cos) / oScale;
     const [bw, bh] = boxOf();
-    return Math.abs(lx) <= bw * 0.56 && Math.abs(ly) <= bh * 0.62;
+    return Math.abs(lx) <= bw * 0.56 && Math.abs(ly) <= bh * 0.62 && (!isNew(style) || STORY.hit(style, ly));
   };
   const freeSlotAt = (clientX, clientY) => {
     const rect = cv.getBoundingClientRect();
@@ -3699,7 +3735,7 @@ async function storyOverlayStudio(r) {
       return restore(redoStack.pop());
     }
     if (b.dataset.tb) { tab = b.dataset.tb; return renderTray(); }
-    if (b.dataset.st) { pushHist(); style = b.dataset.st; if (style === 'film') oy = 0.50; renderTray(); return paint(); }
+    if (b.dataset.st) { const own = atHome(); pushHist(); style = b.dataset.st; if (own || style === 'mag') goHome(); else if (style === 'film') oy = 0.50; renderTray(); return paint(); }
     if (b.dataset.sf) { pushHist(); surface = b.dataset.sf; renderTray(); return paint(); }
     if (b.dataset.ac) { pushHist(); accent = b.dataset.ac; renderTray(); return paint(); }
     if (b.dataset.bg) { pushHist(); bgPreset = b.dataset.bg; renderTray(); return paint(); }
@@ -3725,7 +3761,7 @@ async function storyOverlayStudio(r) {
       pushHist(); sl.flip = !sl.flip; renderTray(); return paint();
     }
     if (b.dataset.a === 'rst') {
-      pushHist(); ox = 0.5; oy = 0.62; oScale = 1; oRot = 0; topZ = slots.length; activeSlot = -1;
+      pushHist(); goHome(); topZ = slots.length; activeSlot = -1;
       slots.forEach((s, i) => {
         const d = mkSlot(i);
         s.px = 0; s.py = 0; s.pScale = 1; s.pRot = 0; s.flip = false; s.sharp = false;
