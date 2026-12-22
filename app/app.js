@@ -4447,15 +4447,28 @@ function prSet(ex) {
 }
 /* "+ Exercise jodo" stays fixed at the bottom while building or editing a workout */
 const ADD_FAB = (a, cls = '') => `<button class="add-fab ${cls}" data-a="${a}" type="button"><span aria-hidden="true">+</span> Exercise jodo</button>`;
-/* while typing, the phone keyboard pushes fixed buttons up over the fields: hide them till typing ends */
+/* while typing, "+ Exercise jodo" stays just above the phone keyboard (owner, v156: do not hide it) and fabClear() scrolls the box being typed in out from under it */
 let vvMax = 0;
 function kbCheck() { const vv = window.visualViewport, h = vv ? vv.height : innerHeight; vvMax = Math.max(vvMax, h);
   const a = document.activeElement, field = !!a && a.matches('input:not([type=checkbox]):not([type=radio]), textarea, select');
   const kb = kbInset();   /* keyboard drawn over the page (the page itself did not shrink) */
   document.documentElement.style.setProperty('--kb', kb + 'px');
   document.body.classList.toggle('typing', field && h < vvMax - 150);   /* a field has focus and the screen got much shorter: the keyboard is up */
-  document.body.classList.toggle('kbover', field && kb > 100); }
-document.addEventListener('focusin', () => setTimeout(kbCheck, 250));
+  document.body.classList.toggle('kbover', field && kb > 100);
+  const up = field && (kb > 100 || h < vvMax - 150);
+  if (up && (!fabKb.up || kb > fabKb.kb + 8)) fabKb.due = true;   /* the keyboard just opened or grew */
+  fabKb.up = up; fabKb.kb = up ? kb : 0;
+  if (up && fabKb.due) { clearTimeout(fabKb.t); fabKb.t = setTimeout(fabClear, 120); } }
+/* once per box and per keyboard opening, after the browser's own scrolling: later the user may scroll as they like */
+const fabKb = { up: false, kb: 0, due: false, t: 0 };
+function fabClear() {
+  const a = kbField(), fab = view.querySelector('.add-fab'); if (!fabKb.up || !a || !fab || !view.contains(a)) return;
+  fabKb.due = false;
+  const r = (a.closest('.set-row') || a).getBoundingClientRect(), top = document.querySelector('.top'), head = Math.max(0, top ? top.getBoundingClientRect().bottom : 0);
+  const by = Math.min(r.bottom + 14 - fab.getBoundingClientRect().top, a.getBoundingClientRect().top - head - 8);   /* a tall box: its top stays in view */
+  if (by > 0) scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+document.addEventListener('focusin', () => { fabKb.due = true; setTimeout(kbCheck, 250); });
 document.addEventListener('focusout', () => setTimeout(kbCheck, 60));
 if (window.visualViewport) { visualViewport.addEventListener('resize', kbCheck); visualViewport.addEventListener('scroll', kbCheck); } else addEventListener('resize', kbCheck);
 /* Update button on an edit page: dark till something changes, green after */
@@ -5587,7 +5600,11 @@ setInterval(verCheck, 15 * 60000); setTimeout(verCheck, 3000);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 /* v134: clean update query param & dismiss theme-matched splash screen */
 try { const cu = new URL(location.href); if (cu.searchParams.has('_u')) { cu.searchParams.delete('_u'); history.replaceState(history.state, '', cu.pathname + cu.search + cu.hash); } } catch (e) { }
-const hideSplash = () => { const sp = $('appSplash'); if (!sp || sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 320); };
+/* the app opens through the plate's hole. The splash never holds the app back: on a very fast start the plate finishes rolling in while it already opens; with reduced motion the splash just goes */
+const hideSplash = () => { const sp = $('appSplash'); if (!sp || sp.classList.contains('out')) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try { sp.querySelectorAll('.sp-roll,.sp-disc').forEach(x => x.getAnimations().forEach(a => { if (a.playState === 'running') a.updatePlaybackRate(3); })); } catch (e) { }
+  sp.classList.add('out', still ? 'fade' : 'zoom'); setTimeout(() => sp.remove(), still ? 320 : 400); };
 setTimeout(hideSplash, 2500);
 /* fast start: show the last account's data from this phone while the cloud connects */
 (() => { let last = null; try { last = JSON.parse(localStorage.getItem('arclog_last')); } catch (e) { }
