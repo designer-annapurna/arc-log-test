@@ -1,0 +1,25 @@
+{
+  "id": "/arc-log-test/admin/",
+  "name": "TEST Arc Admin",
+  "short_name": "TEST Admin",
+  "description": "Arc Log: clients aur exercises sambhalne ka admin app",
+  "start_url": "/arc-log-test/admin/",
+  "scope": "/arc-log-test/admin/",
+  "display": "standalone",
+  "background_color": "#0a0b0e",
+  "theme_color": "#0a0b0e",
+  "icons": [
+    {
+      "src": "/arc-log-test/admin/admin-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/arc-log-test/admin/admin-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

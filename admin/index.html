@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="hi-Latn" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<script>/* never run inside another site's frame (clickjacking) */if (window.top !== window.self) { try { window.top.location.replace(window.self.location.href); } catch (e) { document.documentElement.style.display = 'none'; } }</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a0b0e">
+<title>TEST Arc Admin</title>
+<style>#tstMark{position:fixed;z-index:2147483647;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);pointer-events:none;background:#ff7a00;color:#000;font:800 11px/16px system-ui,sans-serif;padding:0 9px;border-radius:0 0 8px 8px;white-space:nowrap}@media print{#tstMark{display:none}}</style><script>/* TEST copy, made by arc-log-dev/staging/make_test.py */window.ARC_TEST="29966310";addEventListener('DOMContentLoaded',()=>{const m=document.createElement('div');m.id='tstMark';m.setAttribute('aria-hidden','true');m.textContent="TEST \u00b7 v204 \u00b7 23 Dec 04:00";document.documentElement.appendChild(m)})</script>
+
+<link rel="manifest" href="/arc-log-test/admin/admin.webmanifest">
+<script>/* theme before the first paint: system, dark or light; the installed app's frame gets the same colour */
+(() => { const q = matchMedia('(prefers-color-scheme: light)'); const get = () => { try { return localStorage.getItem('arcadm_theme') || 'system'; } catch (e) { return 'system'; } };
+  const apply = p => { const t = p === 'system' ? (q.matches ? 'light' : 'dark') : p; window.THEMEP = p; document.documentElement.dataset.theme = t; document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#edf1ee' : '#0a0b0e'; document.querySelector('link[rel=manifest]').href = t === 'light' ? '/arc-log-test/admin/admin-light.webmanifest' : '/arc-log-test/admin/admin.webmanifest'; };
+  apply(get()); q.addEventListener('change', () => get() === 'system' && apply('system'));
+  /* then = draws the switch again, in the same step as the colours (the change runs a moment later than the tap) */
+  window.setTheme = (p, then) => { try { localStorage.setItem('arcadm_theme', p); } catch (e) { } const f = () => { apply(p); if (then) then(); }; if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(f).ready.catch(() => { }); else f(); }; })();</script>
+<link rel="icon" href="/arc-log-test/admin/admin-icon-192.png">
+<link rel="apple-touch-icon" href="/arc-log-test/admin/admin-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TEST Admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Fira+Sans:wght@400;600;700&display=swap" rel="stylesheet" crossorigin>
+<link rel="stylesheet" href="/arc-log-test/admin/admin.css?v=29966310">
+</head>
+<body>
+<div id="boot" aria-hidden="true"><span class="brand">ARC <b>LOG</b><em>Admin</em></span><i></i></div>
+<p id="off" hidden role="status">Internet nahi hai. Purana data dikh raha hai.</p>
+<header id="top" hidden><span class="brand">ARC <b>LOG</b><em>Admin</em></span><button class="rb" id="rf" type="button" aria-label="Naya data lao"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button class="rb" id="gr" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></header>
+<main id="view"></main>
+<div id="bar" hidden></div>
+<nav id="tabs" hidden aria-label="Pages">
+  <button type="button" data-t="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7l1.8 1.8L9.5 5M4 15l1.8 1.8 3.7-3.8"/><path d="M13.5 7H20M13.5 15H20"/></svg><span>Aaj</span></button>
+  <button type="button" data-t="clients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c.8-3.7 3.4-5.6 6.4-5.6s5.6 1.9 6.4 5.6"/><path d="M16 4.6a3.6 3.6 0 0 1 0 6.9M18 14.8c1.8.7 3 2.400 3.4 5.2"/></svg><span>Clients</span><em id="tN" hidden></em></button>
+  <button type="button" data-t="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h11M7 9h11M7 4h3.5a5 5 0 0 1 0 10H7l8 7"/></svg><span>Paise</span></button>
+</nav>
+<noscript>Is app ko JavaScript chahiye.</noscript>
+<script crossorigin src="https://designer-annapurna.github.io/arc-log-test/app/imgs.js?v=29966310"></script>
+<script crossorigin src="https://designer-annapurna.github.io/arc-log-test/app/pdf.js?v=29966310"></script>
+<script>/* the app could not start (no net at the first open, or a file did not arrive): say so instead of waiting for ever */
+(() => { const say = () => { const b = document.getElementById('boot'); if (!b || b.classList.contains('gone')) return; b.removeAttribute('aria-hidden'); b.classList.add('stuck'); let en = false; try { en = localStorage.getItem('arcadm_lang') === 'en'; } catch (e) { } const T = en ? ['The app could not open', 'Check your internet and open it again. Your data is safe.', 'Open again'] : ['App khul nahi paya', 'Internet check karo, phir dobara kholo. Data safe hai.', 'Dobara kholo']; b.innerHTML = `<div role="alert"><b>${T[0]}</b><p>${T[1]}</p><button class="btn" type="button">${T[2]}</button></div>`; b.querySelector('button').onclick = () => location.reload(); };
+  setTimeout(say, 15000); window.__noStart = say; })();</script>
+<script type="module" src="/arc-log-test/admin/admin.js?v=29966310" onerror="__noStart()"></script>
+<script type="module">/* TEST copy only */
+import { testLogin } from './data.js?v=29966310';
+const put = () => { const g = document.querySelector('.login .gbtn'); if (!g || document.getElementById('tstLog')) return; const f = document.createElement('form'); f.id = 'tstLog'; f.style.cssText = 'display:grid;gap:8px;margin-top:12px';
+  f.innerHTML = '<input id="tstE" type="email" autocomplete="username" placeholder="Test trainer email" aria-label="Test trainer email" style="min-height:46px;padding:0 12px;border-radius:12px"><input id="tstP" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" style="min-height:46px;padding:0 12px;border-radius:12px"><button class="btn alt wide" id="tstGo">Test trainer login</button><p id="tstM" role="alert" style="margin:0"></p>';
+  f.addEventListener('submit', e => { e.preventDefault(); testLogin(f.querySelector('#tstE').value.trim(), f.querySelector('#tstP').value).catch(x => { f.querySelector('#tstM').textContent = 'Login nahi hua: ' + (x.code || x.message); }); }); g.after(f); };
+new MutationObserver(put).observe(document.getElementById('view'), { childList: true, subtree: true }); put();
+</script>
+</body>
+</html>
