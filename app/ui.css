@@ -40,7 +40,8 @@ html[data-theme] .tabs{--ti:0;border-top:0;border-radius:24px 24px 0 0;backgroun
 html[data-theme=light] .tabs{box-shadow:0 -1px 0 var(--hair),0 -10px 30px rgba(15,23,42,.07)}
 .tabs:has(button:nth-child(2)[aria-current]){--ti:1!important}.tabs:has(button:nth-child(3)[aria-current]){--ti:2!important}.tabs:has(button:nth-child(4)[aria-current]){--ti:3!important}.tabs:has(button:nth-child(5)[aria-current]){--ti:4!important}
 .tabs::before{content:"";position:absolute;top:7px;left:calc((var(--ti) + .5)*20% - 29px);width:58px;height:32px;border-radius:999px;background:var(--tint);transition:left .42s var(--ease)}
-body.ptg .tabs:has([data-tab=pt][aria-current])::before,body.ptg[data-tab=progress] .tabs::before{background:rgba(245,196,81,.16)}
+body.ptg .tabs::before{background:rgba(245,196,81,.16)}   /* PT client: the open tab is gold on every page (v157), others see green */
+html[data-theme] body.ptg .tabs button[data-tab][aria-current=page]{color:var(--gold)}
 html[data-theme] .tabs button{position:relative;padding-top:11px;gap:7px}
 html[data-theme] .tabs button svg{transition:transform .35s var(--spring)}
 html[data-theme] .tabs button[aria-current=page] svg{transform:translateY(-1px) scale(1.06)}
@@ -303,7 +304,7 @@ html[data-theme] .dt-m,html[data-theme] .dt-opt{border-radius:18px}
 .pt-hero.photo.run::before{background-image:url(img/login-dark.webp)}html[data-theme=light] .pt-hero.photo.run::before{background-image:url(img/login-light.webp)}
 .pt-hero.photo .pt-on{align-self:flex-start;margin-bottom:10px}
 html[data-theme] .pt-on{border-color:transparent;background:var(--tint);color:var(--ontint)}
-html[data-theme] .pt-hero.photo .pt-on{background:#10190c;color:#a9f573}   /* on the photo: solid and dark in both themes */
+html[data-theme] .pt-hero.photo .pt-on{background:#10190c;color:#a9f573}html[data-theme=light] .pt-hero.photo .pt-on{background:#fff;color:#16a34a}   /* on the photo: solid; dark in dark mode, white with the light theme's green in light mode (owner's choice) */
 html[data-theme] .cc-so{border-color:transparent;background:var(--sf2);border-radius:16px}
 html[data-theme] .rep-stat{border-color:var(--hair);border-radius:18px;background:var(--sf)}
 .rep-sic svg{width:18px;height:18px;display:block}
