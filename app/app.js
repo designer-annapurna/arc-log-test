@@ -4289,14 +4289,33 @@ function afterKb(fn) {
   const max = setTimeout(done, 600);
   visualViewport.addEventListener('resize', moved); if (f) f.blur();
 }
+/* how-to video: the page opens with the first frame, the film is loaded only after the page has slid in and plays silently in a loop.
+   A tap pauses / plays. With "reduce motion" or data saver it waits for a tap. If it cannot load, the picture stays. */
+function howtoVideo(box, v, photo) {
+  const img = box.querySelector('img'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches || !!(navigator.connection && navigator.connection.saveData);
+  img.addEventListener('error', () => { if (photo) img.src = photo; }, { once: true });
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'info-play'; btn.innerHTML = '<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z"/></svg></i>';
+  let vd = null;
+  const show = on => { btn.classList.toggle('on', on); btn.setAttribute('aria-label', on ? L('Video chalao', 'Play video') : L('Video roko', 'Pause video')); };
+  const play = () => { const p = vd.play(); if (p) p.catch(() => { if (vd) show(true); }); };
+  const load = () => {
+    if (!box.isConnected || vd) return;
+    vd = document.createElement('video'); vd.muted = vd.defaultMuted = vd.loop = vd.playsInline = true; vd.setAttribute('playsinline', ''); vd.disablePictureInPicture = true; vd.disableRemotePlayback = true; vd.setAttribute('aria-hidden', 'true'); vd.preload = 'auto';
+    vd.addEventListener('playing', () => { vd && vd.classList.add('on'); show(false); });
+    vd.addEventListener('error', () => { if (vd) vd.remove(); vd = null; show(true); });
+    vd.src = v.src; box.insertBefore(vd, btn); play();
+  };
+  btn.addEventListener('click', () => { if (!vd) load(); else if (vd.paused) play(); else { vd.pause(); show(true); } });
+  show(calm); box.append(btn); if (!calm) setTimeout(load, 350);
+}
 /* how-to page: big picture, name, muscle and equipment, steps, and the user's own record */
 function exInfo(ex, kbLate) {
   if (kbUp() && !kbLate) return afterKb(() => exInfo(ex, true));
-  const ph = window.exPhoto && exPhoto(ex), steps = window.exSteps && exSteps(ex);
+  const ph = window.exPhoto && exPhoto(ex), vid = window.exVideo && exVideo(ex), steps = window.exSteps && exSteps(ex);
   const sessions = S.workouts.filter(w => w.items.some(it => it.ex === ex.id)).length;
   const { m } = modal(`<div class="info">
     <div class="info-bar"><button class="info-back" data-a="x" type="button" aria-label="Wapas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span class="info-bt">Kaise karein</span><span style="width:44px"></span></div>
-    <div class="info-hero ${ph ? 'photo' : ''}">${ph ? `<img src="${ph}" alt="${esc(ex.name)} karte hue">` : (window.exImg ? exImg(ex) : '')}</div>
+    <div class="info-hero ${ph ? 'photo' : ''}">${ph ? `<img src="${vid ? vid.poster : ph}" alt="${esc(ex.name)} karte hue">` : (window.exImg ? exImg(ex) : '')}</div>
     <div class="info-body">
       <h2 class="info-title">${esc(ex.name)}</h2>
       <div class="info-tags"><span class="tag mus">${esc(MH[ex.muscle] || ex.muscle)}</span><span class="tag">${esc(ex.equip)}</span></div>
@@ -4307,6 +4326,7 @@ function exInfo(ex, kbLate) {
     (e, close) => { if (e.target.closest('[data-a=x]')) return close(); const p = e.target.closest('[data-pst]'); if (!p) return;
       if (exType(ex).k === 'kt') runInfo(p.dataset.pst, runBests(ex.id), runSess(ex.id)); else pstInfo(p.dataset.pst, ex, bests(ex.id), exSess(ex.id)); });
   m.classList.add('full', 'howto');
+  if (vid) howtoVideo(m.querySelector('.info-hero'), vid, ph);
 }
 function newExercise(name, cb) {
   modal(`<p class="h">Nayi exercise</p><label class="l" for="neN">Naam</label><input class="in" id="neN" value="${esc(name)}" maxlength="40" autocomplete="off"><p class="small" id="neErr" role="alert" style="color:var(--bad);margin:6px 2px 0"></p>
