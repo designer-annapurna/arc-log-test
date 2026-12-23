@@ -1,13 +1,13 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29967465';
-import * as S from './data.js?v=29967465';
-import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967465';
-import { tr } from './lang.js?v=29967465';
-import * as T from './plan.js?v=29967465';
-import * as F from './diet.js?v=29967465';
-import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29967465';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967465';
+import * as K from './coach.js?v=29967562';
+import * as S from './data.js?v=29967562';
+import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967562';
+import { tr } from './lang.js?v=29967562';
+import * as T from './plan.js?v=29967562';
+import * as F from './diet.js?v=29967562';
+import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29967562';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967562';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });

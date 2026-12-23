@@ -2,7 +2,7 @@
 // Pages: network first, the saved copy after 3.5 s without an answer. Files, pictures and the Firebase SDK: the saved copy at once, refreshed behind it.
 // Data (googleapis.com) is never cached here.
 // Files of other sites (Firebase SDK, fonts, exercise pictures) stay in their own store, so a new version also opens without internet.
-const V = '29967465', CACHE = 'arctest-adm-v' + V, LIB = 'arctest-adm-lib';
+const V = '29967562', CACHE = 'arctest-adm-v' + V, LIB = 'arctest-adm-lib';
 const SHELL = ['/arc-log-test/admin/', ...['admin.css', 'admin.js', 'coachpages.js', 'ui.js', 'data.js', 'coach.js', 'plan.js', 'diet.js', 'race.js', 'dirpage.js', 'lang.js', 'en.js'].map(f => `/arc-log-test/admin/${f}?v=${V}`), '/arc-log-test/admin/admin.webmanifest', '/arc-log-test/admin/admin-light.webmanifest', '/arc-log-test/admin/admin-icon-192.png', '/arc-log-test/admin/img/desk-dark.webp', '/arc-log-test/admin/img/desk-light.webp', '/arc-log-test/admin/img/door-dark.webp', '/arc-log-test/admin/img/door-light.webp'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('arctest-adm-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
