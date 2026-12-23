@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29967817';
+import { tr } from './lang.js?v=29967823';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -100,8 +100,10 @@ export const PTL = {
 /* training level: gym, running, or both for hybrid (forms before v91 had one level for everything) */
 export const lvlOf = a => { const g = PTL.level[a.level] || a.level, r = PTL.runLevel[a.runLevel] || a.runLevel;
   if (!a.runLevel) return g || '—'; return a.train === 'run' ? `Running: ${r}` : `Gym: ${g || '—'} | Running: ${r}`; };
-export const lst = (map, arr) => (arr || []).map(x => map[x] || x).join(', ');
-export const goalsOf = a => (a.goals && a.goals.length ? a.goals : a.goal ? [a.goal] : []).map(g => PTL.goal[g] || g);
+export const lst = (map, arr) => (Array.isArray(arr) ? arr : []).map(x => map[x] || x).join(', ');
+/* the diet form's number of meals as text; '' when it was left out */
+export const mealsT = f => +f.meals > 0 ? `${+f.meals} meals` : '';
+export const goalsOf = a => (Array.isArray(a.goals) && a.goals.length ? a.goals : a.goal ? [a.goal] : []).map(g => PTL.goal[g] || g);
 export const HB_HI = a => a.smoke === 'daily' || a.tobacco === 'daily' || a.alcohol === 'often' || a.alcohol === 'weekly';  /* tobacco: only on forms sent before v80 */
 export const habitsLine = a => a.smoke ? `Smoking/vape: ${PTL.smoke[a.smoke] || a.smoke} | Alcohol: ${PTL.alcohol[a.alcohol] || a.alcohol || '—'}${a.tobacco ? ` | Tobacco: ${PTL.tobacco[a.tobacco] || a.tobacco}` : ''}` : 'Not filled';
 export const hFmt = cm => { const t = Math.round(cm / 2.54); return `${Math.round(cm)} cm (${Math.floor(t / 12)}'${t % 12}")`; };

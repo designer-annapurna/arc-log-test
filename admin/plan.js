@@ -3,9 +3,9 @@
    the reasons in words, what the coach has to look at himself, and the report for the client. Same input, same plan: nothing here is random.
    frame() decides (days, body parts, sets, cardio, runs), makePlan() fills it with exercises, checkPlan() looks at any plan (also one changed by hand) against the frame.
    The rules and where their numbers come from are in HANDOFF.md, section 0c ("The planner"). The diet is in diet.js. */
-import { tr } from './lang.js?v=29967817';
-import * as K from './coach.js?v=29967817';
-import * as RC from './race.js?v=29967817';
+import { tr } from './lang.js?v=29967823';
+import * as K from './coach.js?v=29967823';
+import * as RC from './race.js?v=29967823';
 const { DAY, PTL, k1 } = K;
 export const has = (L, x) => (L || []).includes(x), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r5 = v => Math.round(v * 2) / 2;
@@ -460,7 +460,7 @@ export function readForm(a, f, form, checks) {
   if (a.race) { const x = f.target ? RC.askRace(f) : []; add(x.length ? 'am' : 'ok', tr('Running target: {0}', K.raceT(a.race)), x.length ? x.join(' ') : f.race && f.race.est ? tr('Abhi ka andaza {0}. {1}.', K.clock(f.race.est), RC.raceWhen(f.race)) : f.target ? `${RC.raceWhen(f.target)}.` : ''); }
   add('ok', tr('Level: {0}', K.lvlOf(a)), f.train === 'both' ? tr('Gym aur running dono, alag din.') : PTL.setup[a.setup] || '');
   if (+a.sleepHrs && +a.sleepHrs < 6) add('am', tr('Neend sirf {0} ghante', a.sleepHrs), tr('Recovery kam hogi, isliye sets 10% kam rahenge. Neend theek karwao.')); if (K.HB_HI(a)) add('am', tr('Aadatein'), K.habitsLine(a) + (a.habitNote ? `. "${a.habitNote}"` : ''));
-  if (form) { const P = /paneer|dal|chicken|egg|anda|ande|soya|fish|dahi|doodh|milk|whey|chana|rajma/i.test(form.dayFood); if (!P) add('am', tr('Khane me protein kam lag raha hai'), `"${String(form.dayFood).slice(0, 140)}"`); if (+form.tea >= 4) add('am', tr('Chai {0} cup roz', form.tea), tr('Diet me 2 cup tak rakhi hai.')); if (+form.water < 2) add('am', tr('Paani sirf {0} litre', form.water), tr('Diet ke note me target likha jayega.')); if (['w35', 'daily'].includes(form.outside)) add('am', tr('Bahar ka khana zyada'), K.dfl('outside', form.outside)); } else add('am', tr('Diet form nahi bhara'), tr('Diet sirf assessment se banegi. Behtar hai client pehle form bhare.'));
+  if (form) { const P = /paneer|dal|chicken|egg|anda|ande|soya|fish|dahi|doodh|milk|whey|chana|rajma/i.test(form.dayFood); if (!String(form.dayFood || '').trim()) add('am', tr('Diet form me din ka khana nahi likha'), tr('Client se poochho ek din me kya khata hai.')); else if (!P) add('am', tr('Khane me protein kam lag raha hai'), `"${String(form.dayFood).slice(0, 140)}"`); if (+form.tea >= 4) add('am', tr('Chai {0} cup roz', form.tea), tr('Diet me 2 cup tak rakhi hai.')); if (+form.water < 2) add('am', tr('Paani sirf {0} litre', form.water), tr('Diet ke note me target likha jayega.')); if (['w35', 'daily'].includes(form.outside)) add('am', tr('Bahar ka khana zyada'), K.dfl('outside', form.outside)); } else add('am', tr('Diet form nahi bhara'), tr('Diet sirf assessment se banegi. Behtar hai client pehle form bhare.'));
   const o = { bad: 0, am: 1, ok: 2 }; return L.sort((x, y) => o[x.k] - o[y.k]);
 }
 /* the frame in plain English, for the coach who still wants to ask an AI chat */
