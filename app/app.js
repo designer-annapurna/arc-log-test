@@ -578,6 +578,8 @@ function mend(d) {
   if (d.settings) { const s = d.settings; if (s.rest != null && !(+s.rest >= 5 && +s.rest <= 3600)) delete s.rest; if (s.goal != null && !(+s.goal >= 1 && +s.goal <= 7)) delete s.goal; if (s.barKg != null && !okNum(+s.barKg)) delete s.barKg; }
   return d;
 }
+/* a backup file can come from anyone, and ids go straight into the page: a backup with markup in any id / ex / g is refused */
+function safeIds(o) { return !o || typeof o !== 'object' || Object.entries(o).every(([k, v]) => ['id', 'ex', 'g'].includes(k) ? v == null || typeof v !== 'object' && !/[<>"'&`]/.test(v) : safeIds(v)); }
 function normalize(d) {
   try { d = mend(d); } catch (e) { console.warn('mend', e); }
   d = runMig(d); moveRow(d);
@@ -3855,7 +3857,7 @@ async function openShared2() {
   const { m, close } = modal(`<p class="small mute" style="margin:0">Kisi ne aapke saath workout share kiya</p>
     <h2 style="font-size:28px;margin:4px 0 4px">${esc(d.name || 'Workout')}</h2>
     <p class="small mute" style="margin:0 0 12px">${items.length} exercises · ${items.reduce((a, it) => a + (+it.sets || 0), 0)} sets</p>
-    <div class="sh-list">${items.map(it => { const tgs = Array.isArray(it.tags) && it.tags.some(Boolean) ? it.tags.filter(Boolean).map(t => `<span class="ds-n tag-${t}">${t.toUpperCase()}</span>`).join('') : ''; return `<div class="sh-row">${thumb(it.e.id ? it.e : { ...it.e, id: 'x' }, 'sm')}<span class="sp"><b>${esc(it.name)}</b><br><span class="small mute">${it.e.id ? esc(MH[it.muscle] || it.muscle || '') : L('Nayi exercise (list me nahi thi)', 'New exercise (not in the list)')}${it.note ? ' · ' + esc(it.note) : ''}</span>${tgs ? `<span class="sh-tags">${tgs}</span>` : ''}</span><b class="sh-sets">${+it.sets || 3}×</b></div>`; }).join('')}</div>
+    <div class="sh-list">${items.map(it => { const tgs = Array.isArray(it.tags) && it.tags.some(Boolean) ? it.tags.filter(t => ['w', 'd', 'f'].includes(t)).map(t => `<span class="ds-n tag-${t}">${t.toUpperCase()}</span>`).join('') : ''; return `<div class="sh-row">${thumb(it.e.id ? it.e : { ...it.e, id: 'x' }, 'sm')}<span class="sp"><b>${esc(it.name)}</b><br><span class="small mute">${it.e.id ? esc(MH[it.muscle] || it.muscle || '') : L('Nayi exercise (list me nahi thi)', 'New exercise (not in the list)')}${it.note ? ' · ' + esc(it.note) : ''}</span>${tgs ? `<span class="sh-tags">${tgs}</span>` : ''}</span><b class="sh-sets">${+it.sets || 3}×</b></div>`; }).join('')}</div>
     ${items.some(it => it.g) ? '<p class="small mute" style="margin:8px 0 0">⛓ Is workout me supersets bhi hain.</p>' : ''}
     <button class="btn wide" data-a="add" type="button" style="margin-top:14px">+ Apne workouts me jodo</button>
     <button class="btn alt wide" data-a="no" type="button" style="margin-top:8px">Nahi chahiye</button>`,
@@ -5614,7 +5616,7 @@ function vMore() {
   if ($('restOn')) $('restOn').onchange = e => { S.settings.restOn = e.target.checked; if (!e.target.checked) stopRest(); save(); render(); };
   if ($('imp')) $('imp').onchange = async e => { const f = e.target.files[0]; if (!f) return;
     if (f.size > 20 * 1024 * 1024) { e.target.value = ''; return toast('File bahut badi hai, ye backup nahi lagta'); }
-    try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.workouts) || !Array.isArray(d.routines)) throw 0;
+    try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.workouts) || !Array.isArray(d.routines) || !safeIds(d)) throw 0;
       d.workouts = d.workouts.filter(w => w && typeof w === 'object' && isFinite(w.start) && Array.isArray(w.items));
       d.routines = d.routines.filter(r => r && typeof r === 'object' && Array.isArray(r.items)); d.routines.forEach(r => normGroups(r.items));
       if (d.custom && !Array.isArray(d.custom)) d.custom = []; e.target.value = '';

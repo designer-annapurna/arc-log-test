@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29966463';
+import { tr } from './lang.js?v=29966770';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -362,7 +362,7 @@ export function exportAdminPdf(kind, c, v) {
   });
   window.ArcPdf.downloadDiet({ clientName: cname, planName: v.name || 'Diet Plan', targets: { kcal: Math.round(tg.kcal || 0), p: Math.round(tg.p || 0), c: Math.round(tg.c || 0), f: Math.round(tg.f || 0) }, note: v.note || '', date: dateStr, rows });
 }
-export function setText(ex, s) { const r = s.r || 0, k = ex.k || (ex.muscle === 'Running' ? 'kt' : 'wr'), tg = s.tag && ['w', 'd', 'f'].includes(s.tag) ? ` (${s.tag.toUpperCase()})` : '';
+export function setText(ex, s) { const r = +s.r || 0, k = ex.k || (ex.muscle === 'Running' ? 'kt' : 'wr'), tg = s.tag && ['w', 'd', 'f'].includes(s.tag) ? ` (${s.tag.toUpperCase()})` : '';
   if (k === 'kt') { const t = Math.round(r), p = s.km > 0 && r > 0 ? r / s.km : 0, mm = x => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`; return `${kgf(s.km)} km · ${mm(t)}${p ? ` (${mm(p)}/km)` : ''}${tg}`; }
   return (k === 'r' ? `${r} reps` : k === 'sec' ? `${r} sec` : k === 'min' ? `${r} min` : k === 'd' ? `${r} m` : k === 'wd' ? `${kgf(s.w)} kg × ${r} m` : `${kgf(s.w)} × ${r}`) + tg; }
 /* v107: coach photo. Cut to a square, 360 px, JPEG (about 20-40 KB) and kept in config/app.coachPic, so it needs no file storage. */
