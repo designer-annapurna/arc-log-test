@@ -1,11 +1,11 @@
 /* Arc Admin (v200, written from scratch 22 Dec 2026). Three tabs: Aaj (what has to be done), Clients, Paise. Everything else is in Settings.
    A client has one page: on top what to do now, below it one row per job, and each job is its own page.
    data.js = Firebase, coach.js = coaching logic, ui.js = routes, sheets, motion. The pages are here and in coachpages.js. */
-import * as K from './coach.js?v=29966373';
-import * as S from './data.js?v=29966373';
-import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29966373';
-import { coachPages, welSheet, forget } from './coachpages.js?v=29966373';
-import { tr, lazy, LANG, setLang } from './lang.js?v=29966373';
+import * as K from './coach.js?v=29966456';
+import * as S from './data.js?v=29966456';
+import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29966456';
+import { coachPages, welSheet, forget } from './coachpages.js?v=29966456';
+import { tr, lazy, LANG, setLang } from './lang.js?v=29966456';
 const { D, nameOf, group, left, isPT, hasReq, fmtPh, why, ls } = S, { esc, dt, dts, dtt, DAY, now, ymdA } = K;
 const view = $('view');
 export const APP = S.APP;
@@ -14,7 +14,9 @@ const PRICE = { 30: 1299, 90: 3299 };
 
 /* ---------- small parts used on many pages ---------- */
 export const ini = n => String(n || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '?';
-export const rs = n => '₹' + Math.round(+n || 0).toLocaleString('en-IN');
+export const rs = n => { const v = Math.round((+n || 0) * 100) / 100; return '₹' + v.toLocaleString('en-IN', v % 1 ? { minimumFractionDigits: 2 } : {}); };
+/* what can stand in an amount box: digits and at most two after one point ("1,500.50" pasted works too). The point must stay: without it 1500.50 became 150050 */
+const amtClean = v => { v = v.replace(/[^\d.]/g, '').replace(/^\./, '0.'); const i = v.indexOf('.'); return i < 0 ? v : v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '').slice(0, 2); };
 /* saved texts like "90 din", "90 din plan" stay as they are in the database (the client app reads them); only the display follows the language */
 export const planTxt = p => { const m = /^(\d+) din( plan)?$/.exec(p || ''); return m ? m[2] ? (LANG === 'en' ? tr('{0} din plan', m[1]) : p) : tr('{0} din', m[1]) : p || ''; };
 const first = n => String(n || '').trim().split(/\s+/)[0] || '';
@@ -178,14 +180,14 @@ export function planSheet(c) {
     <p class="l">${more ? tr('Kitne din aur') : tr('Kitne din')}</p><div class="chips" id="pD">${PLANS.filter(p => !(more && p[0] === 'unl')).map(([v, t]) => `<button type="button" data-d="${v}" aria-pressed="false">${more ? '+' : ''}${tr(t)}</button>`).join('')}<label class="own"><input id="pO" type="number" inputmode="numeric" min="1" max="3650" placeholder="${tr('Apne')}" aria-label="${tr('Apne din likho')}"><span>${tr('din')}</span></label></div>
     <p class="until" id="pU" aria-live="polite">&nbsp;</p>
     <label class="tg gold"><span class="sp"><b>Personal Training</b><small>${tr('Form, plan, diet aur Sunday check-in')}</small></span><input type="checkbox" role="switch" id="pP"${st.pt ? ' checked' : ''}${pt0 ? ' disabled' : ''}><i></i></label>
-    <p class="l">${tr('Paise mile?')} <small>${tr('baad me bhi likh sakte ho')}</small></p><div class="amt"><span>₹</span><input id="pA" type="text" inputmode="numeric" maxlength="8" placeholder="0" autocomplete="off" aria-label="Amount"><div class="seg" role="radiogroup" aria-label="${tr('Kaise mile')}"><button type="button" role="radio" data-m="upi" aria-checked="${st.mode === 'upi'}">UPI</button><button type="button" role="radio" data-m="cash" aria-checked="${st.mode === 'cash'}">Cash</button></div></div><div class="chips sm" id="pQ"></div>
+    <p class="l">${tr('Paise mile?')} <small>${tr('baad me bhi likh sakte ho')}</small></p><div class="amt"><span>₹</span><input id="pA" type="text" inputmode="decimal" maxlength="10" placeholder="0" autocomplete="off" aria-label="Amount"><div class="seg" role="radiogroup" aria-label="${tr('Kaise mile')}"><button type="button" role="radio" data-m="upi" aria-checked="${st.mode === 'upi'}">UPI</button><button type="button" role="radio" data-m="cash" aria-checked="${st.mode === 'cash'}">Cash</button></div></div><div class="chips sm" id="pQ"></div>
     ${pend ? `<label class="l" for="pN">${tr('Aapke liye naam')} <small>${tr('client ko nahi dikhega')}</small></label><input class="in" id="pN" maxlength="40" autocomplete="off" value="${esc(c.an || c.name || '')}">` : ''}
     <p class="err" role="alert" id="pE"></p><button class="btn wide" type="button" id="pG">${pend ? tr('Approve karo') : more ? tr('Plan badhao') : tr('Plan do')}</button>${pend ? '<button class="lk red-t" type="button" data-rej>' + tr('Request reject karo') + '</button>' : ''}`, { dirty: () => !!st.days || !!$('pA').value });
   const m = s.m, days = () => st.days || (/^\d{1,4}$/.test($('pO').value.trim()) && +$('pO').value > 0 && +$('pO').value <= 3650 ? +$('pO').value : null), e = t => { $('pE').textContent = t; };
   const paint = () => { const v = days(), p = v && S.planEnd(c, v); m.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', String(st.days) === b.dataset.d)); $('pU').innerHTML = !v ? '&nbsp;' : v === 'unl' ? tr('Koi aakhri tareekh nahi') : tr('{0} tak chalega', `<b>${dt(p.until)}</b>`);
     const Q = [...new Set([L && +L.amount, $('pP').checked && PRICE[v]].filter(Boolean))]; $('pQ').innerHTML = Q.map(x => `<button type="button" data-q="${x}">${rs(x)}${L && x === +L.amount ? ' <small>' + tr('pichhli baar') + '</small>' : ''}</button>`).join(''); e(''); };
   paint();
-  m.addEventListener('input', ev => { if (ev.target.id === 'pO') { st.days = null; paint(); } if (ev.target.id === 'pA') { const v = ev.target.value.replace(/\D/g, ''); if (v !== ev.target.value) ev.target.value = v; e(''); } if (ev.target.id === 'pP') paint(); });
+  m.addEventListener('input', ev => { if (ev.target.id === 'pO') { st.days = null; paint(); } if (ev.target.id === 'pA') { const v = amtClean(ev.target.value); if (v !== ev.target.value) ev.target.value = v; e(''); } if (ev.target.id === 'pP') paint(); });
   m.addEventListener('click', async ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.d) { st.days = b.dataset.d === 'unl' ? 'unl' : +b.dataset.d; $('pO').value = ''; return paint(); } if (b.dataset.m) { st.mode = b.dataset.m; m.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-checked', x === b)); return; }
@@ -241,7 +243,7 @@ function vMoney() {
 export function paySheet(p, c0) {
   const edit = !!p, id = edit ? p.id : S.payId(), v0 = p || { amount: '', mode: 'upi', date: ymdA(new Date()), note: '' }; let who = c0 || (p && S.byId(p.uid)) || null, mode = v0.mode === 'cash' ? 'cash' : 'upi';
   if (edit && !who) who = { id: p.uid, name: p.name, email: '', note: {}, status: 'deleted' };
-  const s = sheet(`<h2>${edit ? 'Payment' : tr('Payment likho')}</h2><div id="yW"></div><label class="amt big"><span>₹</span><input id="yA" type="text" inputmode="numeric" maxlength="8" placeholder="0" autocomplete="off" aria-label="Amount" value="${esc(v0.amount)}"></label><div class="chips sm" id="yQ"></div>
+  const s = sheet(`<h2>${edit ? 'Payment' : tr('Payment likho')}</h2><div id="yW"></div><label class="amt big"><span>₹</span><input id="yA" type="text" inputmode="decimal" maxlength="10" placeholder="0" autocomplete="off" aria-label="Amount" value="${esc(v0.amount)}"></label><div class="chips sm" id="yQ"></div>
     <div class="seg full" role="radiogroup" aria-label="${tr('Kaise mile')}"><button type="button" role="radio" data-m="upi" aria-checked="${mode === 'upi'}">UPI</button><button type="button" role="radio" data-m="cash" aria-checked="${mode === 'cash'}">Cash</button></div>
     <div class="two g"><label><span class="l">${tr('Tareekh')}</span><input class="in" id="yD" type="date" max="${ymdA(new Date())}" value="${esc(v0.date)}"></label><label><span class="l">${tr('Note')}</span><input class="in" id="yN" maxlength="80" autocomplete="off" placeholder="${tr('90 din plan')}" value="${esc(v0.note || '')}"></label></div>
     <p class="err" role="alert"></p><button class="btn wide" type="button" data-ok>${tr('Save karo')}</button>${edit ? '<button class="lk red-t" type="button" data-del>' + tr('Ye payment hatao') + '</button>' : ''}`, { dirty: () => $('yA').value !== String(v0.amount) || $('yN').value !== (v0.note || '') || $('yD').value !== v0.date || mode !== (v0.mode === 'cash' ? 'cash' : 'upi') });
@@ -251,7 +253,7 @@ export function paySheet(p, c0) {
     $('yQ').innerHTML = !edit && who ? [...new Set([L && +L.amount, ...(isPT(who) ? Object.values(PRICE) : [])].filter(Boolean))].map(x => `<button type="button" data-q="${x}">${rs(x)}</button>`).join('') : ''; if (!who) list(''); };
   const list = q => { const L = D.cl.filter(x => x.status !== 'deleted' && x.status !== 'pending' && (nameOf(x) + ' ' + (x.phone || '')).toLowerCase().includes(q.toLowerCase().trim())).sort((a, b) => (group(a) === 'active' ? 0 : 1) - (group(b) === 'active' ? 0 : 1) || nameOf(a).localeCompare(nameOf(b))).slice(0, 6);
     $('yP').innerHTML = L.map(x => `<button type="button" class="pick" data-p="${esc(x.id)}">${face(x)}<span class="sp"><b>${esc(nameOf(x))}</b></span></button>`).join('') || '<p class="note">' + tr('Koi client nahi mila.') + '</p>'; };
-  paint(); m.addEventListener('input', ev => { if (ev.target.id === 'yS') return list(ev.target.value); if (ev.target.id === 'yA') { const v = ev.target.value.replace(/\D/g, ''); if (v !== ev.target.value) ev.target.value = v; } e(''); });
+  paint(); m.addEventListener('input', ev => { if (ev.target.id === 'yS') return list(ev.target.value); if (ev.target.id === 'yA') { const v = amtClean(ev.target.value); if (v !== ev.target.value) ev.target.value = v; } e(''); });
   m.addEventListener('click', async ev => { const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.p) { who = S.byId(b.dataset.p); paint(); $('yA').focus(); return; } if (b.hasAttribute('data-chg')) { who = null; paint(); return $('yS').focus(); } if (b.dataset.q) { $('yA').value = b.dataset.q; return e(''); }
     if (b.dataset.m) { mode = b.dataset.m; m.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-checked', x === b)); return; }

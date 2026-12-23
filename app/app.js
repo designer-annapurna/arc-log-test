@@ -391,10 +391,14 @@ let S = null, USER = null;
 const userKey = u => KEY + '_' + u;
 function save() {
   if (!USER || !S) return;
-  if (accMode() !== 'full') { roToast(); return; }
+  if (accMode() !== 'full') { if (RO() && S.active) keepHere(); roToast(); return; }   /* the plan ended during a workout: what is ticked stays on the phone */
+  keepHere(); if (editSnap) keepSnap();
+  if (window.cloudSave) window.cloudSave();
+}
+/* the phone's copy, marked as not sent yet (cloud.js sends it when the account takes it: net back, plan renewed) */
+function keepHere() {
   try { localStorage.setItem(userKey(USER.uid), JSON.stringify(S)); } catch (e) { toast('Phone me save nahi hua: storage bhari ho sakti hai.'); }
   try { localStorage.setItem('arclog_dirty_' + USER.uid, String(Date.now())); } catch (e) { }   /* v151: marked here too, for when cloud.js is not there (yet): slow or no internet */
-  if (window.cloudSave) window.cloudSave();
 }
 /* Called by cloud.js */
 const App = {
@@ -404,7 +408,8 @@ const App = {
     if (u && !S && !LOCKED_SHOWN()) showLoading('Login ho raha hai…'); },
   rowOld: d => rowItems(d).filter(rowOld).length, rowSeen: d => rowItems(d).some(it => it.ex === ROW_FROM || it.wasEx === ROW_FROM), rowDir: ROW_BACK ? 'back' : 'to',
   local(uid) { try { return JSON.parse(localStorage.getItem(userKey(uid))); } catch (e) { return null; } },
-  setS(s, keepView) { S = normalize(s); try { localStorage.setItem(userKey(USER.uid), JSON.stringify(S)); } catch (e) { } showApp(true); if (!keepView) { tab = 'workout'; sub = null; try { history.replaceState(ROOT, ''); } catch (e) { } } render(); setTimeout(openShared, 300); setTimeout(pickResume, 350); setTimeout(profileCheck, 900); setTimeout(ptLinkCheck, 400); setTimeout(tourAuto, 1400); },
+  setS(s, keepView) { S = normalize(s); dropHalfEdit(true); try { localStorage.setItem(userKey(USER.uid), JSON.stringify(S)); } catch (e) { } showApp(true); if (!keepView) { tab = 'workout'; sub = null; try { history.replaceState(ROOT, ''); } catch (e) { } } render(); setTimeout(openShared, 300); setTimeout(pickResume, 350); setTimeout(profileCheck, 900); setTimeout(ptLinkCheck, 400); setTimeout(tourAuto, 1400); },
+  trashFit: l => trashFit(l),
   busy: () => !!document.querySelector('.modal') || (tab === 'workout' && sub === 'routine') || ptDirty() || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || ''),
   dropData(uid) { if (USER && USER.uid === uid) { S = null; PT = null; PTD = null; tab = 'workout'; sub = null; try { history.replaceState(ROOT, ''); } catch (e) { } } },
   loggedOut() { S = null; USER = null; ACC = null; PT = null; PTD = null; document.querySelectorAll('.modal, .modal-ghost').forEach(m => m.remove()); tab = 'workout'; sub = null; try { history.replaceState(ROOT, ''); } catch (e) { } showApp(false); profBtn(); },
@@ -474,7 +479,7 @@ function profileSheet(first) {
 /* new email accounts bring their profile from the sign-up form; others get asked once */
 function profileCheck() {
   if (!S || !USER || accMode() !== 'full') return;
-  if (!S.profile) { try { const pend = JSON.parse(localStorage.getItem('arclog_pending_profile') || 'null'); if (pend && pend.email === USER.email) { S.profile = cleanProfile({ ...pend, phone: pend.phone || (ACC && ACC.phone) }); localStorage.removeItem('arclog_pending_profile'); if (S.profile) { save(); render(); } } } catch (e) { } }
+  if (!S.profile) { try { const pend = JSON.parse(localStorage.getItem('arclog_pending_profile') || 'null'); if (pend && String(pend.email || '').trim().toLowerCase() === String(USER.email || '').toLowerCase()) { S.profile = cleanProfile({ ...pend, phone: pend.phone || (ACC && ACC.phone) }); localStorage.removeItem('arclog_pending_profile'); if (S.profile) { save(); render(); } } } catch (e) { } }
   /* profile given at sign-up (or on the waiting screen) is kept in access/{uid}: use it on any phone instead of asking again */
   if (!S.profile && ACC && !ACC.admin) { const p = cleanProfile({ name: ACC.name, age: ACC.age, gender: ACC.gender, phone: ACC.phone, phoneAt: ACC.phoneAt }); if (p && p.age && p.gender) { S.profile = p; save(); render(); } }
   phoneAdopt();
@@ -497,7 +502,10 @@ function profSync() { const p = S && S.profile; if (!p || !ACC || ACC.admin || !
   window.cloudProfile(p).then(ok => { if (ok && ACC) { Object.assign(ACC, { name: p.name, phone: p.phone || '', phoneAt: p.phoneAt || 0, age: p.age || null, gender: p.gender || '' }); try { localStorage.setItem(accKey(USER.uid), JSON.stringify(ACC)); } catch (e) { } } }); }
 const TRASH_DAYS = 30;
 /* deleted saved workouts and history workouts wait here for 30 days, then go for good */
-function trashPut(kind, item) { if (!item) return; S.trash = [{ id: uid(), kind, at: Date.now(), item: JSON.parse(JSON.stringify(item)) }, ...(S.trash || [])].slice(0, 60); }
+function trashPut(kind, item) { if (!item) return; S.trash = trashFit([{ id: uid(), kind, at: Date.now(), item: JSON.parse(JSON.stringify(item)) }, ...(S.trash || [])]); }
+/* v159: everything of the last 30 days stays. Only the size is limited (about 300 workouts): the trash is part of users/{uid}, and a Firestore document
+   over 1 MB cannot be saved at all */
+function trashFit(l) { let n = 0; const i = l.findIndex(t => (n += JSON.stringify(t).length) > 350000); return i < 0 ? l : l.slice(0, Math.max(1, i)); }
 const trashLive = list => (Array.isArray(list) ? list : []).filter(t => t && t.item && (t.kind === 'routine' || t.kind === 'workout') && isFinite(t.at) && t.at > Date.now() - TRASH_DAYS * 864e5);
 const trashToast = () => toast(`Delete ho gaya. More → Delete kiye hue me ${TRASH_DAYS} din tak rahega.`, 'ok');
 /* v96, once per account: sets of the exercises moved to Running become km + time (minutes → seconds, meters → km),
@@ -1428,10 +1436,10 @@ function ptLoad(force) {
   if (!window.cloudPT || ptBusy) return;
   if (PT && PT.uid === USER.uid && !force && Date.now() - PT.at < 60000) return;
   ptBusy = true; const u0 = USER.uid, before = JSON.stringify(PT && [PT.doc, PT.checks, PT.reports, PT.plan, PT.diet, PT.dietForm, PT.cnotes, PT.meas]);
-  window.cloudPT.get().then(r => { if (!USER || USER.uid !== u0) return; PT = { uid: u0, at: Date.now(), doc: r.doc, checks: r.checks, reports: r.reports || (PT && PT.reports) || {}, plan: r.plan === undefined ? (PT && PT.plan) || null : r.plan,
+  window.cloudPT.get().then(r => { if (!USER || USER.uid !== u0) return; const wasDiet = PT && PT.diet; PT = { uid: u0, at: Date.now(), doc: r.doc, checks: r.checks, reports: r.reports || (PT && PT.reports) || {}, plan: r.plan === undefined ? (PT && PT.plan) || null : r.plan,
       diet: r.diet === undefined ? (PT && PT.diet) || null : r.diet, dietForm: r.dietForm === undefined ? (PT && PT.dietForm) || null : r.dietForm,
       cnotes: r.cnotes === undefined ? (PT && PT.cnotes) || {} : r.cnotes, meas: r.meas === undefined ? (PT && PT.meas) || [] : r.meas };
-    if (dlMerge(r.dlog)) PT.dlch = Date.now();
+    if (dlMerge(r.dlog)) PT.dlch = Date.now(); if (dtCarry(wasDiet, PT.diet)) PT.dlch = Date.now();
     try { localStorage.setItem(ptKey(u0), JSON.stringify(PT)); } catch (e) { } })
     .catch(() => { if (!USER || USER.uid !== u0) return; PT = PT && PT.uid === u0 ? { ...PT, at: Date.now(), err: !PT.doc && !PT.checks.length } : { uid: u0, at: Date.now(), doc: null, checks: [], err: true }; })
     .finally(() => { ptBusy = false; if (!USER || USER.uid !== u0 || JSON.stringify(PT && [PT.doc, PT.checks, PT.reports, PT.plan, PT.diet, PT.dietForm, PT.cnotes, PT.meas]) === before && !(PT && PT.dlch > Date.now() - 5000) && !(PT && PT.err)) return;
@@ -1673,6 +1681,15 @@ const dtItems = o => (o && o.items || []).map(x => `${esc(x.n)}${dtQty(x) ? ` <s
 /* today's record: which option of each meal, which meals are done */
 function dtDay(id = ymd(new Date())) { const D = PT && PT.diet, l = dlGet(id), same = l && l.ver === (D && D.ver);
   return { pick: same ? { ...(l.pick || {}) } : {}, done: same ? (l.done || []).slice() : [], n: D ? D.meals.length : 0, ver: D ? D.ver : 0 }; }
+/* v159: the coach sent a changed diet during the day: today's ticks (and picked options) of the meals that stayed the same come along */
+function dtCarry(from, to) {
+  const id = ymd(new Date()), l = dlGet(id); if (!from || !to || !l || RO() || from.ver === to.ver || l.ver !== from.ver) return false;
+  const key = m => JSON.stringify([m.name, (m.opts || []).map(o => (o.items || []).map(x => [x.n, +x.q || 0, x.u || '']))]), used = new Set(), done = [], pick = {};
+  from.meals.forEach((m, i) => { const k = to.meals.findIndex((x, j) => !used.has(j) && key(x) === key(m)); if (k < 0) return; used.add(k);
+    if ((l.done || []).includes(i)) done.push(k); if (l.pick && l.pick[i] != null) pick[k] = l.pick[i]; });
+  if (!done.length && !Object.keys(pick).length) return false;
+  dlPut(id, { ver: to.ver, pick, done: done.sort((a, b) => a - b), n: to.meals.length }); return true;
+}
 const dtPick = (d, mi) => { const m = PT.diet.meals[mi], k = +d.pick[mi] || 0; return m && m.opts && m.opts[k] ? k : 0; };
 function dtEaten(d) { const D = PT.diet; let t = { kcal: 0, p: 0, c: 0, f: 0 }, plan = { kcal: 0, p: 0, c: 0, f: 0 };
   D.meals.forEach((m, i) => { const s = optSum((m.opts || [])[dtPick(d, i)]); for (const k in plan) plan[k] += s[k]; if (d.done.includes(i)) for (const k in t) t[k] += s[k]; }); return { t, plan }; }
@@ -2779,6 +2796,7 @@ async function storyOverlayStudio(r) {
   try { await document.fonts.load('80px Anton'); await document.fonts.load('800 40px "Fira Sans"'); await document.fonts.load('600 40px "Fira Sans"'); } catch (x) { }
   const lg = r.log;
   const wName = String(r.name || 'Workout').trim().toUpperCase();
+  const nameFit = (g, max) => { let t = wName; if (g.measureText(t).width <= max) return t; while (t.length > 3 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t.trim() + '…'; };   /* v159: at the smallest size it still does not fit */
   const wDate = lg ? new Date(lg.start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase() : '';
   const sets = r.items.reduce((a, it) => a + (+it.sets || 0), 0);
   const dur = lg ? fmtDur((lg.end - lg.start) / 1000) : '';
@@ -3125,7 +3143,7 @@ async function storyOverlayStudio(r) {
       g.textAlign = 'left';
       let fs = 80; g.font = `${fs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > cw - 88 && fs > 44) { fs -= 4; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(wName, lx, top + 162);
+      g.fillStyle = P.fg; g.fillText(nameFit(g, cw - 88), lx, top + 162);
       g.font = '700 28px "Fira Sans", sans-serif'; g.fillStyle = P.acc;
       const sumLine = isRun ? [runDistStr, runPaceStr, runTimeStr].filter(Boolean).join('  ·  ') : [dur, sets + ' sets', vol ? vol + ' kg' : ''].filter(Boolean).join('  ·  ');
       g.fillText(sumLine, lx, top + 216);
@@ -3179,9 +3197,9 @@ async function storyOverlayStudio(r) {
       setSh(20); g.textAlign = 'center';
       let fs = 54; g.font = `${fs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > cw - 72 && fs > 34) { fs -= 2; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(wName, 0, -210);
+      g.fillStyle = P.fg; g.fillText(nameFit(g, cw - 72), 0, -210);
       g.font = '700 20px "Fira Sans", sans-serif'; g.fillStyle = P.sub; g.fillText(wDate || 'SESSION', 0, -176);
-      const y0 = -104, gap = 122;
+      const y0 = -112, gap = 108;   /* v159: the last number no longer touches ARC LOG */
       stats.forEach(([lb, vl], idx) => {
         const y = y0 + idx * gap;
         g.font = '700 20px "Fira Sans", sans-serif'; g.fillStyle = P.sub; g.fillText(lb, 0, y);
@@ -3198,7 +3216,7 @@ async function storyOverlayStudio(r) {
       g.fillText([wDate, muscles].filter(Boolean).join('  ·  '), lx, -ch / 2 + 62);
       let fs = 64; g.font = `${fs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > maxW && fs > 36) { fs -= 3; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(wName, lx, -ch / 2 + 128);
+      g.fillStyle = P.fg; g.fillText(nameFit(g, maxW), lx, -ch / 2 + 128);
       const row = stats.map(x => x[1]).join('   ·   ');
       let rfs = 42; g.font = `${rfs}px Anton, Impact, sans-serif`;
       while (g.measureText(row).width > maxW && rfs > 24) { rfs -= 2; g.font = `${rfs}px Anton, Impact, sans-serif`; }
@@ -3268,7 +3286,7 @@ async function storyOverlayStudio(r) {
       while (g.measureText(heroVal).width > 340 && hfs > 46) { hfs -= 4; g.font = `${hfs}px Anton, Impact, sans-serif`; }
       g.fillStyle = P.fg; g.fillText(heroVal, 0, cy0 - 10);
       g.font = '800 18px "Fira Sans", sans-serif'; g.fillStyle = P.acc; g.fillText(isRun ? 'TOTAL DISTANCE' : vol ? 'TOTAL VOLUME' : 'SESSION', 0, cy0 + 28);
-      g.font = '40px Anton, Impact, sans-serif'; g.fillStyle = P.fg; g.fillText(wName.slice(0, 22), 0, cy0 + 82);
+      g.font = '40px Anton, Impact, sans-serif'; g.fillStyle = P.fg; g.fillText(nameFit(g, cw - 60), 0, cy0 + 82);
       g.font = '700 18px "Fira Sans", sans-serif'; g.fillStyle = P.sub; g.fillText((isRun ? [runPaceStr, runTimeStr, wDate] : [dur, sets + ' SETS', wDate]).filter(Boolean).join('  ·  '), 0, cy0 + 114);
       brand(0, cy0 + 150, 26, 'center');
     } else if (style === 'checklist') {
@@ -3281,7 +3299,7 @@ async function storyOverlayStudio(r) {
       g.textAlign = 'left';
       let fs = 50; g.font = `${fs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > cw - 80 && fs > 32) { fs -= 2; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(wName, -cw / 2 + 40, -ch / 2 + 116);
+      g.fillStyle = P.fg; g.fillText(nameFit(g, cw - 80), -cw / 2 + 40, -ch / 2 + 116);
       ckRows.forEach((er, idx) => {
         const y = -ch / 2 + headH + idx * rowH;
         g.fillStyle = P.acc; g.font = '800 24px "Fira Sans", sans-serif'; g.fillText('✓', -cw / 2 + 40, y + 36);
@@ -3302,7 +3320,7 @@ async function storyOverlayStudio(r) {
       g.textAlign = 'left';
       let fs = 50; g.font = `${fs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > cw - 80 && fs > 32) { fs -= 2; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(wName, -cw / 2 + 40, -ch / 2 + 118);
+      g.fillStyle = P.fg; g.fillText(nameFit(g, cw - 80), -cw / 2 + 40, -ch / 2 + 118);
       musRows.forEach(([mk, ct], idx) => {
         const y = -ch / 2 + headH + idx * rowH;
         g.font = '800 19px "Fira Sans", sans-serif'; g.fillStyle = P.fg; g.fillText(mk.slice(0, 14), -cw / 2 + 40, y + 24);
@@ -3329,7 +3347,7 @@ async function storyOverlayStudio(r) {
       g.textAlign = 'center';
       let fs = 66; g.font = `${fs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > fw - 96 && fs > 36) { fs -= 3; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(wName, 0, fh / 2 - 96);
+      g.fillStyle = P.fg; g.fillText(nameFit(g, fw - 96), 0, fh / 2 - 96);
       const meta = (isRun ? [runDistStr.toUpperCase(), runPaceStr.toUpperCase(), runTimeStr, wDate] : [vol ? vol + ' KG' : '', sets + ' SETS', r.items.length + ' EX', wDate]).filter(Boolean).join('   |   ');
       g.font = '800 22px "Fira Sans", sans-serif'; g.fillStyle = P.acc; g.fillText(meta, 0, fh / 2 - 44);
       g.textAlign = 'left';
@@ -3340,12 +3358,12 @@ async function storyOverlayStudio(r) {
       let gfs = 172; g.font = `${gfs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > 920 && gfs > 80) { gfs -= 6; g.font = `${gfs}px Anton, Impact, sans-serif`; }
       g.strokeStyle = accent === 'dark' ? 'rgba(15,23,42,.20)' : 'rgba(255,255,255,.22)'; g.lineWidth = 4;
-      g.strokeText(wName, 0, -28);
+      g.strokeText(nameFit(g, 920), 0, -28);
       setSh(22);
       g.fillStyle = P.acc; g.font = '800 21px "Fira Sans", sans-serif'; g.fillText('+   ' + (wDate || 'SESSION') + '   +', 0, -130);
       let fs = 100; g.font = `${fs}px Anton, Impact, sans-serif`;
       while (g.measureText(wName).width > 840 && fs > 48) { fs -= 4; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(wName, 0, 4);
+      g.fillStyle = P.fg; g.fillText(nameFit(g, 840), 0, 4);
       const inline = stats.map(x => `${x[1]} ${x[0]}`).join('  //  ');
       let ifs = 32; g.font = `${ifs}px Anton, Impact, sans-serif`;
       while (g.measureText(inline).width > 860 && ifs > 20) { ifs -= 2; g.font = `${ifs}px Anton, Impact, sans-serif`; }
@@ -3995,7 +4013,24 @@ function vRoutineEdit() {
 /* snapshot of the workout when the editor opened, to ask before leaving with unsaved changes */
 let editSnap = null;
 try { editSnap = JSON.parse(sessionStorage.getItem('arc_snap') || 'null'); } catch (e) { }
-function keepSnap() { try { editSnap ? sessionStorage.setItem('arc_snap', JSON.stringify(editSnap)) : sessionStorage.removeItem('arc_snap'); } catch (e) { } }
+const snapKey = () => 'arclog_snap_' + USER.uid;
+function keepSnap() { try { editSnap ? sessionStorage.setItem('arc_snap', JSON.stringify(editSnap)) : sessionStorage.removeItem('arc_snap'); } catch (e) { }
+  /* v159: also kept past closing the app, with the edited plan as it is now (cur) */
+  if (USER) try { const r = editSnap && S && S.routines.find(x => x.id === editSnap.id); r ? localStorage.setItem(snapKey(), JSON.stringify({ ...editSnap, cur: canon(r) })) : localStorage.removeItem(snapKey()); } catch (e) { } }
+/* fields sorted by name: the account gives them back in another order */
+const canon = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(y => [y, x[y]])) : x);
+/* v159: the app was closed in the middle of editing a saved workout (no Update pressed): the workout is as it was before. A new one that is still empty
+   is dropped, one with exercises stays. Not after a refresh (arc_snap is still there and the editor goes on), and not if the workout was changed
+   somewhere else since. last = the account's copy is in, so it is settled for good. */
+function dropHalfEdit(last) {
+  if (!S || !USER || editSnap || accMode() !== 'full') return; let k = null; try { k = JSON.parse(localStorage.getItem(snapKey()) || 'null'); } catch (e) { } if (!k) return;
+  const i = S.routines.findIndex(r => r.id === k.id), r = S.routines[i]; let ch = false;
+  if (r && canon(r) === k.cur) try {
+    if (!k.isNew) { const o = JSON.parse(k.json); ch = canon(o) !== k.cur; S.routines[i] = o; }
+    else if (!(r.name || '').trim()) { ch = true; if (r.items.length) S.routines[i] = { ...r, name: 'Workout' }; else S.routines.splice(i, 1); }
+  } catch (e) { }
+  if (last) { try { localStorage.removeItem(snapKey()); } catch (e) { } if (ch) save(); }
+}
 function editDirty() { const r = S.routines.find(x => x.id === editing); return !!(editSnap && r && editSnap.id === r.id && editSnap.json !== JSON.stringify(r)); }
 /* a brand-new plan left completely empty is just dropped, no question */
 function dropEmptyOk() { const r = S.routines.find(x => x.id === editing); return !!(r && !(r.name || '').trim() && !r.items.length); }
@@ -4880,21 +4915,8 @@ function drawRest() {
 }
 setInterval(() => { if (S && S.active && tab === 'workout') { const el = $('elapsed'); if (el) el.textContent = fmtDur((Date.now() - S.active.start) / 1000); } }, 1000);
 
-function finish() {
-  const A = S.active, done = setsOf(A);
-  if (!done) { ask('Koi set ✓ nahi hua. Phir bhi khatam karna hai? (Save nahi hoga)', () => { S.active = null; stopRest(); save(); go('workout'); planChangeAsk(A); }, true); return; }
-  if (openSetsBlock(A, 'Workout khatam karne')) return;
-  for (let i = 0; i < A.items.length; i++) { const it = A.items[i], T = exType(exById(it.ex)), hasW = T.k === 'wr' || T.k === 'wd';
-    for (let j = 0; j < it.sets.length; j++) { const s = it.sets[j]; if (!s.done) continue;
-      const f = hasW && !okVal(T, 'w', s.w) ? 'w' : T.k === 'kt' && !okVal(T, 'km', s.km) ? 'km' : !okVal(T, 'r', s.r) ? 'r' : null;
-      if (f) { toast(`${exById(it.ex).name}, set ${j + 1}: ${limMsg(T, f)}`); const el = view.querySelector(`input[data-f="${f}"][data-i="${i}"][data-s="${j}"]`); if (el) { el.classList.add('bad'); el.scrollIntoView({ block: 'center' }); } return; } } }
-  /* exercises added during the workout (and done) that the saved plan doesn't have yet */
-  const plan = A.rid && S.routines.find(r => r.id === A.rid), inPlan = new Set(plan ? plan.items.map(x => x.ex) : []);
-  const added = plan ? A.items.filter(it => !inPlan.has(it.ex) && it.sets.some(x => x.done)) : [];
-  /* plan exercises that were removed from the running workout (every plan exercise is copied in at the start, so a missing one was taken out) */
-  const removed = plan ? plan.items.filter(x => !A.items.some(it => it.ex === x.ex)).map(x => x.ex) : [];
-  A.end = Date.now(); if (A.start > A.end - 1000) A.start = A.end - 60000;   /* v151: the phone's clock was set back during the workout */
-  A.items = normGroups(A.items.map(it => { const o = { ...it, sets: it.sets.filter(s => s.done) }; if (o.note != null) { o.note = String(o.note).trim().slice(0, 300); if (!o.note) delete o.note; } return o; }).filter(it => it.sets.length));
+/* v159: records a workout made over everything before it (finish, and again after it is corrected in History) */
+function prsOf(A) {
   const prs = [];
   for (const it of A.items) { const b = bests(it.ex, A.start), name = exById(it.ex).name; if (!lastSets(it.ex, A.start)) continue;
     if (exType(exById(it.ex)).k === 'kt') { const rb = runBests(it.ex, A.start), dn = it.sets.filter(s => s.done && s.km && s.r), ls = dn.reduce((a, s) => !a || s.km > a.km ? s : a, null), fs = dn.reduce((a, s) => !a || runPace(s) < runPace(a) ? s : a, null);
@@ -4903,7 +4925,42 @@ function finish() {
     if (!ws.length) continue;
     const mw = Math.max(...ws.map(s => s.w || 0)), me = Math.max(...ws.map(s => e1rm(s.w || 0, s.r || 0)));
     if (mw > b.w && mw > 0) prs.push(`${name}: PR ${kg(mw)} kg`); else if (me > b.e + .01 && me > 0) prs.push(`${name}: best set (est. 1RM ${kg(me)} kg)`); }
-  A.prs = prs; S.workouts.push(A); S.active = null; stopRest(); save();
+  return prs;
+}
+/* a workout left running by mistake: ask how long it really was */
+const LONG_H = 5;
+function longAsk(A, go) {
+  const real = Math.round((Date.now() - A.start) / 60000), { m, close } = modal(`<p class="h">${L('Workout asal me kitni der chala?', 'How long was the workout really?')}</p>
+    <p class="small mute" style="margin:-4px 0 12px">${L(`Ye ${Math.floor(real / 60)} ghante se chal raha hai. Lagta hai Finish dabana reh gaya.`, `It has been running for ${Math.floor(real / 60)} hours. It looks like Finish was not tapped.`)}</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">${[45, 60, 75, 90, 120].map(x => `<button class="btn alt sm" data-min="${x}" type="button">${x} min</button>`).join('')}</div>
+    <div class="he-two"><label class="he-dur"><input class="in" id="lgH" type="number" inputmode="numeric" min="0" max="12" step="1" aria-label="${L('Ghante', 'Hours')}"><span>${L('ghante', 'hours')}</span></label><label class="he-dur"><input class="in" id="lgM" type="number" inputmode="numeric" min="0" max="59" step="1" aria-label="${L('Minute', 'Minutes')}"><span>min</span></label></div>
+    <p class="small" id="lgE" role="alert" style="color:var(--bad);min-height:1.2em;margin:8px 2px 0"></p>
+    <button class="btn wide" data-a="ok" type="button" style="margin-top:6px">✓ Finish</button><button class="btn alt wide" data-a="no" type="button" style="margin-top:8px">${L('Abhi nahi', 'Not now')}</button>`, e => {
+      const c = e.target.closest('[data-min]'), a = e.target.closest('[data-a]'), H = m.querySelector('#lgH'), M = m.querySelector('#lgM');
+      if (c) { H.value = Math.floor(+c.dataset.min / 60); M.value = +c.dataset.min % 60; m.querySelector('#lgE').textContent = ''; return; }
+      if (!a) return; if (a.dataset.a === 'no') return close();
+      const h = H.value === '' ? 0 : num(H.value), n = M.value === '' ? 0 : num(M.value), t = h * 60 + n;
+      if (!Number.isInteger(h) || !Number.isInteger(n) || h < 0 || n < 0 || n > 59 || t < 1 || t > Math.min(720, real)) { m.querySelector('#lgE').textContent = L('1 minute se 12 ghante ke beech likho.', 'Enter between 1 minute and 12 hours.'); return; }
+      close(); if (S.active === A) go(A.start + t * 60000); });
+}
+function finish(endAt) {
+  const A = S.active, done = setsOf(A);
+  if (!done) { ask('Koi set ✓ nahi hua. Phir bhi khatam karna hai? (Save nahi hoga)', () => { S.active = null; stopRest(); save(); go('workout'); planChangeAsk(A); }, true); return; }
+  if (openSetsBlock(A, 'Workout khatam karne')) return;
+  for (let i = 0; i < A.items.length; i++) { const it = A.items[i], T = exType(exById(it.ex)), hasW = T.k === 'wr' || T.k === 'wd';
+    for (let j = 0; j < it.sets.length; j++) { const s = it.sets[j]; if (!s.done) continue;
+      const f = hasW && !okVal(T, 'w', s.w) ? 'w' : T.k === 'kt' && !okVal(T, 'km', s.km) ? 'km' : !okVal(T, 'r', s.r) ? 'r' : null;
+      if (f) { toast(`${exById(it.ex).name}, set ${j + 1}: ${limMsg(T, f)}`); const el = view.querySelector(`input[data-f="${f}"][data-i="${i}"][data-s="${j}"]`); if (el) { el.classList.add('bad'); el.scrollIntoView({ block: 'center' }); } return; } } }
+  if (!endAt && Date.now() - A.start > LONG_H * 36e5) return longAsk(A, finish);
+  const late = RO();   /* the plan ended in this very minute */
+  /* exercises added during the workout (and done) that the saved plan doesn't have yet */
+  const plan = !late && A.rid && S.routines.find(r => r.id === A.rid), inPlan = new Set(plan ? plan.items.map(x => x.ex) : []);
+  const added = plan ? A.items.filter(it => !inPlan.has(it.ex) && it.sets.some(x => x.done)) : [];
+  /* plan exercises that were removed from the running workout (every plan exercise is copied in at the start, so a missing one was taken out) */
+  const removed = plan ? plan.items.filter(x => !A.items.some(it => it.ex === x.ex)).map(x => x.ex) : [];
+  A.end = endAt || Date.now(); if (A.start > A.end - 1000) A.start = A.end - 60000;   /* v151: the phone's clock was set back during the workout */
+  A.items = normGroups(A.items.map(it => { const o = { ...it, sets: it.sets.filter(s => s.done) }; if (o.note != null) { o.note = String(o.note).trim().slice(0, 300); if (!o.note) delete o.note; } return o; }).filter(it => it.sets.length));
+  const prs = prsOf(A); A.prs = prs; S.workouts.push(A); S.active = null; stopRest(); if (late) { keepHere(); toast(L('Plan khatam ho gaya hai. Ye workout phone me safe hai, plan renew hote hi account me chala jayega.', 'Your plan has ended. This workout is safe on the phone and goes to your account when the plan is renewed.')); } else save();
   if (window.FX) setTimeout(() => FX.party(!!prs.length), 160);
   modal(`<p class="h" style="font-size:24px;margin:2px 0 14px">Workout ho gaya! 💪</p><div class="stat"><div><b>${fmtDur((A.end - A.start) / 1000)}</b><span>Time</span></div><div><b>${bigStat(A)[0]}</b><span>${bigStat(A)[1]}</span></div><div><b>${setsOf(A)}</b><span>Sets</span></div></div>
     ${prs.length ? `<p class="h" style="margin-top:14px">Naye record 🏆</p>${prs.map(p => `<p style="margin:4px 0">${esc(p)}</p>`).join('')}` : ''}
@@ -5398,7 +5455,9 @@ function hSave(w) {
     for (let b = 0; b < it.sets.length; b++) { const x = it.sets[b], f = hasW && !okVal(T, 'w', x.w) ? 'w' : T.k === 'kt' && !okVal(T, 'km', x.km) ? 'km' : !okVal(T, 'r', x.r) ? 'r' : null;
       if (f) { const el = view.querySelector(`input[data-f="${f}"][data-i="${a}"][data-s="${b}"]`); if (el) { el.classList.add('bad'); el.scrollIntoView({ block: 'center' }); } toast(`${exById(it.ex).name}, set ${b + 1}: ${limMsg(T, f)}`); return false; } } }
   if (!w) { w = { id: uid() }; S.workouts.push(w); }   /* a workout typed in from History */
+  const wasNew = hDraft.id === 'new', was = canon([w.start, w.items]);
   Object.assign(w, { name, start, end: start + dur * 60000, items: normGroups(D.items.map(it => { const o = { ex: it.ex, sets: it.sets.map(x => ({ w: x.w ?? null, r: x.r, ...(x.km != null ? { km: x.km } : {}), ...(x.tag && ['w', 'd', 'f'].includes(x.tag) ? { tag: x.tag } : {}), done: true })) }; if (it.g) o.g = it.g; if (it.wasEx) o.wasEx = it.wasEx; const n = String(it.note || '').trim().slice(0, 300); if (n) o.note = n; return o; })) });
+  if (!wasNew && canon([w.start, w.items]) !== was) w.prs = prsOf(w);   /* v159: a corrected weight must not leave its old "PR 400 kg" */
   S.workouts.sort((x, y) => x.start - y.start); const isNew = hDraft.id === 'new'; hDraft = null; save(); toast(isNew ? 'Workout History me jud gaya ✓' : 'Workout update ho gaya ✓'); return true;
 }
 /* leaving the edit page with changes: save / throw away / keep editing */
@@ -5559,10 +5618,34 @@ function vMore() {
       d.workouts = d.workouts.filter(w => w && typeof w === 'object' && isFinite(w.start) && Array.isArray(w.items));
       d.routines = d.routines.filter(r => r && typeof r === 'object' && Array.isArray(r.items)); d.routines.forEach(r => normGroups(r.items));
       if (d.custom && !Array.isArray(d.custom)) d.custom = []; e.target.value = '';
-      ask(`Backup me ${d.workouts.length} workouts aur ${(d.runs || []).length} runs hain. Abhi ka data iski jagah le lega. Restore karein?`, () => {
-        runMig(d); moveRow(d); S = { ...fresh(), ...d, settings: { ...fresh().settings, ...(d.settings || {}) }, runs: d.runs || [], custom: d.custom || [] }; save(); render(); toast('Backup restore ho gaya'); }); }
+      ask(`Backup me ${d.workouts.length} workouts aur ${(d.runs || []).length} runs hain. Jo app me nahi hai sirf wahi judega, abhi ka data waisa hi rahega. Restore karein?`, () => {
+        const n = restoreAdd(d); save(); render(); toast(n ? `Backup restore ho gaya: ${n} cheezein judi` : 'Backup ka saara data app me pehle se hai', 'ok'); }); }
     catch (x) { toast('Ye sahi backup file nahi hai'); } };
 }
+
+/* v159: a backup only adds what the app does not have: nothing of now is replaced or removed (before, all newer workouts were gone). Returns how many were added */
+function restoreAdd(d) {
+  const mine = x => { const { id, ...o } = x; return canon(o); };
+  const num32 = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+  for (const k of ['workouts', 'runs', 'routines']) (Array.isArray(d[k]) ? d[k] : []).forEach(x => { if (x && typeof x === 'object' && x.id == null) x.id = 'b' + num32(canon(x)); });   /* no id in the file: always the same one for the same item */
+  const first = !S.workouts.length && !S.runs.length; d = normalize(d); let n = 0;
+  const add = (k, kind) => { const ids = new Set(S[k].map(x => String(x.id))), same = new Set(S[k].map(mine));
+    for (const x of d[k]) { if (ids.has(String(x.id)) || same.has(mine(x))) continue; ids.add(String(x.id)); S[k].push(x); n++; if (kind) S.trash = (S.trash || []).filter(t => !(t.kind === kind && String(t.item.id) === String(x.id))); } };
+  add('custom'); add('workouts', 'workout'); add('runs'); add('routines', 'routine');
+  S.workouts.sort((a, b) => a.start - b.start);
+  if (first) S.settings = { ...S.settings, ...d.settings };
+  if (!S.profile && d.profile) S.profile = d.profile;
+  if (!S.active && d.active && !S.workouts.some(w => String(w.id) === String(d.active.id))) { S.active = d.active; n++; }
+  return n;
+}
+/* v159: a wrong date on the phone puts workouts on the wrong day: compare with the web server's clock once per start and say so */
+async function clockCheck() {
+  if (!navigator.onLine || !S || LOCKED() || document.querySelector('.modal') || TOUR) return; let off = 0;
+  try { const t0 = Date.now(), r = await fetch('./manifest.webmanifest?x=' + t0, { method: 'HEAD', cache: 'no-store' }), t = Date.parse(r.headers.get('date') || ''); if (!isFinite(t) || Date.now() - t0 > 20000) return; off = Date.now() - t; } catch (e) { return; }
+  if (Math.abs(off) < 36e5 || document.querySelector('.modal') || TOUR) return;
+  modal(`<p class="h">${L('Phone ki date ya time galat hai', 'The date or time on your phone is wrong')}</p><p class="small mute" style="margin:-4px 0 14px">${L('Isse workout galat din par save hoga. Phone ki Settings me "Automatic date and time" on karo.', 'Workouts will be saved on the wrong day. Turn on "Automatic date and time" in your phone settings.')}</p><button class="btn wide" data-a="ok" type="button">${L('Theek hai', 'OK')}</button>`, (e, close) => { if (e.target.closest('[data-a=ok]')) close(); });
+}
+setTimeout(clockCheck, 6000);
 
 /* ---------- start ---------- */
 let verDismissed = false;
@@ -5650,7 +5733,7 @@ setTimeout(hideSplash, 2500);
 (() => { let last = null; try { last = JSON.parse(localStorage.getItem('arclog_last')); } catch (e) { }
   const d = last && App.local(last.uid);
   if (last) { ACC = accCached(last.uid); if (ACC && ACC.admin) ACC = null; }   /* an old saved 'admin' copy is checked again with the server */
-  if (last && d && !LOCKED()) { USER = last; S = normalize(d); accLast = accMode(); showApp(true); render(); setTimeout(pickResume, 400); setTimeout(profileCheck, 1200); }
+  if (last && d && !LOCKED()) { USER = last; S = normalize(d); dropHalfEdit(false); accLast = accMode(); showApp(true); render(); setTimeout(pickResume, 400); setTimeout(profileCheck, 1200); }
   else if (last && ACC) { USER = last; accLast = accMode(); showApp(true); } else { ACC = null; showApp(false); }
   setTimeout(hideSplash, 180); })();
 addEventListener('cloud-ready', () => setTimeout(openShared, 500));

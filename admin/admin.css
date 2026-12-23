@@ -136,7 +136,7 @@ body:has(.hero) #top{color:#fff;background:linear-gradient(rgba(5,8,13,.6),trans
 .lin{position:relative;z-index:1;width:100%;max-width:440px;margin:0 auto;padding:10px 22px calc(22px + env(safe-area-inset-bottom));text-align:center}
 .lbr{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:24px}.mark{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:linear-gradient(140deg,#b6ff7a,#8ef14a 45%,#38d6ff);color:#10140c}.mark svg{width:25px;height:25px}.lbr .brand{font-size:34px}.lbr .brand em{font-size:14px;vertical-align:8px}
 .gbtn{min-height:56px!important;background:#fff;color:#1c1f24;font-size:16.5px;box-shadow:inset 0 0 0 1px #cfd8d2}.gbtn .g{width:21px;height:21px}.lfine{margin-top:16px;color:var(--mute);font-size:14px}.lmsg{margin:0 0 18px;color:var(--mute)}.lmsg b{display:block;color:var(--ink)}html[data-theme=light] .login .btn.alt{background:var(--sf2);box-shadow:none}
-@media(max-width:359px){.lsw.at-l{left:12px}.lsw.at-r{right:12px}.lsw.at-l button{padding:0 8px;font-size:12px}.lsw.at-r button{min-width:36px}}
+@media(max-width:359px){.lbr .brand{font-size:32px}.jt{font-size:13.5px}.lsw.at-l{left:12px}.lsw.at-r{right:12px}.lsw.at-l button{padding:0 8px;font-size:12px}.lsw.at-r button{min-width:36px}}
 @media(max-height:480px){.lart{min-height:140px}.lbr{margin-bottom:14px}.lfine{margin-top:10px}}
 @media(min-width:600px){.lart::before{-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}}
 
