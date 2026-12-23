@@ -472,8 +472,10 @@ function profileErr(name, age, gender, phone) {
   return '';
 }
 /* gender as four buttons instead of a dropdown; the value sits in a hidden input with the same id, so reading .value works as before */
+/* the PT form does not offer "Prefer not to say"; a form already sent with it keeps it and can still be saved */
+const PTGENDERS = GENDERS.filter(g => g !== 'Batana nahi');
 const gLab = g => g === 'Batana nahi' ? 'Prefer not to say' : g;
-const genderPick = (id, val, attr = '') => `<div class="gpick" role="radiogroup" aria-label="Gender" data-gfor="${id}">${GENDERS.map(g => `<button type="button" role="radio" aria-checked="${g === val}" data-gv="${g}">${gLab(g)}</button>`).join('')}</div><input type="hidden" id="${id}" value="${esc(GENDERS.includes(val) ? val : '')}" ${attr}>`;
+const genderPick = (id, val, attr = '', list = GENDERS) => `<div class="gpick" role="radiogroup" aria-label="Gender" data-gfor="${id}"${list.length === 3 ? ' data-n3' : ''}>${list.map(g => `<button type="button" role="radio" aria-checked="${g === val}" data-gv="${g}">${gLab(g)}</button>`).join('')}</div><input type="hidden" id="${id}" value="${esc(GENDERS.includes(val) ? val : '')}" ${attr}>`;
 document.addEventListener('click', e => { const b = e.target.closest('.gpick [data-gv]'); if (!b) return; const g = b.parentElement, inp = document.getElementById(g.dataset.gfor); if (!inp) return;
   inp.value = b.dataset.gv; g.querySelectorAll('[data-gv]').forEach(x => x.setAttribute('aria-checked', x === b)); inp.dispatchEvent(new Event('input', { bubbles: true })); });
 const focusField = el => { if (!el) return; if (el.type === 'hidden') { const b = document.querySelector(`[data-gfor="${el.id}"] [data-gv]`); if (b) b.focus(); } else el.focus(); };
@@ -1523,7 +1525,7 @@ function ptDraft(kind) {
   if (PTD && PTD.kind === kind && PTD.week === pdWeek(kind)) return PTD;
   let v;
   if (kind === 'form') { const a = (PT && PT.doc && PT.doc.a) || {}, p = S.profile || {};
-    v = { name: a.name || p.name || '', age: a.age || p.age || '', gender: a.gender || p.gender || '', hUnit: a.hUnit || 'cm', heightCm: a.heightCm || '', ft: a.heightCm ? ftIn(a.heightCm)[0] : '', inch: a.heightCm ? ftIn(a.heightCm)[1] : '',
+    v = { name: a.name || p.name || '', age: a.age || p.age || '', gender: a.gender || (PTGENDERS.includes(p.gender) ? p.gender : ''), hUnit: a.hUnit || 'cm', heightCm: a.heightCm || '', ft: a.heightCm ? ftIn(a.heightCm)[0] : '', inch: a.heightCm ? ftIn(a.heightCm)[1] : '',
       weightKg: a.weightKg || '', targetKg: a.targetKg || '', train: a.train || '', goals: a.goals || (a.goal ? [a.goal] : []), level: a.train === 'run' && !a.runLevel ? '' : a.level || '', runLevel: a.runLevel || (a.train === 'run' ? a.level || '' : ''), daysPerWeek: a.daysPerWeek || (+S.settings.goal || 0), offDays: Array.isArray(a.offDays) ? a.offDays : [], sessionMin: a.sessionMin || 0, setup: a.setup || '', ...rcFlat(a.race),
       injuries: a.injuries || [], injuryNote: a.injuryNote || '', conditions: a.conditions || [], conditionNote: a.conditionNote || '', diet: a.diet || '', sleepHrs: a.sleepHrs || '', job: a.job || '', smoke: a.smoke || '', alcohol: a.alcohol || '', tobacco: a.tobacco || '', habitNote: a.habitNote || '' }; }
   else if (kind === 'diet') { const f = (PT && PT.dietForm && PT.dietForm.f) || {}, a = (PT && PT.doc && PT.doc.a) || {};
@@ -1538,6 +1540,7 @@ function ptDraft(kind) {
       : { weightKg: lastW || '', energy: 0, pain: null, painNote: '', feedback: '', feedbackNote: '', nextDays: (+S.settings.goal || ptLatestGoal(PT)) || null, nextNote: '' }; }
   const snap = JSON.stringify(v), kept = ptDraftGet(kind);
   if (kept) v = { ...v, ...kept.v };
+  if (kind === 'form' && !PTGENDERS.includes(v.gender)) v.gender = JSON.parse(snap).gender;
   PTD = { kind, week: pdWeek(kind), v, snap, base: JSON.parse(snap), open: JSON.stringify(v), err: {}, kept: !!kept };
   return PTD;
 }
@@ -2327,8 +2330,8 @@ function vPTForm() {
     <fieldset class="card"><legend class="h">Aapke baare me</legend>
       <label class="l" for="ptN">Naam</label><input class="in" id="ptN" data-f="name" maxlength="40" autocomplete="name" value="${esc(v.name)}">${fErr('name')}
       <label class="l" for="ptAge">Age (years)</label><input class="in" id="ptAge" data-f="age" type="number" inputmode="numeric" min="10" max="100" value="${esc(v.age)}">${fErr('age')}
-      <p class="l">Gender</p>${genderPick('ptG', v.gender, 'data-f="gender"')}${fErr('gender')}
-      <div class="row" style="align-items:flex-end;justify-content:space-between"><label class="l">Height</label>${chips('hUnit', [['cm', 'cm'], ['ft', 'feet']], v.hUnit, false, 'mini')}</div>
+      <p class="l">Gender</p>${genderPick('ptG', v.gender, 'data-f="gender"', PTGENDERS)}${fErr('gender')}
+      <div class="row ht-row"><label class="l">Height</label>${chips('hUnit', [['cm', 'cm'], ['ft', 'feet']], v.hUnit, false, 'mini')}</div>
       ${v.hUnit === 'cm' ? `<input class="in" id="ptHc" data-f="heightCm" type="number" inputmode="decimal" min="100" max="230" placeholder="Jaise 170" aria-label="Height cm me" value="${esc(v.heightCm)}">`
         : `<div class="he-two"><input class="in" id="ptHf" data-f="ft" type="number" inputmode="numeric" min="3" max="7" placeholder="Feet (5)" aria-label="Feet" value="${esc(v.ft)}"><input class="in" id="ptHi" data-f="inch" type="number" inputmode="numeric" min="0" max="11" placeholder="Inch (7)" aria-label="Inch" value="${esc(v.inch)}"></div>`}${fErr('height')}
       <div class="he-two"><div><label class="l" for="ptW">Abhi ka weight (kg)</label><input class="in" id="ptW" data-f="weightKg" type="number" inputmode="decimal" min="25" max="250" step="0.1" value="${esc(v.weightKg)}"></div>

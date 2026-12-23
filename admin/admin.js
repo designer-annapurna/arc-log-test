@@ -1,11 +1,11 @@
 /* Arc Admin (v200, written from scratch 22 Dec 2026). Three tabs: Aaj (what has to be done), Clients, Paise. Everything else is in Settings.
    A client has one page: on top what to do now, below it one row per job, and each job is its own page.
    data.js = Firebase, coach.js = coaching logic, ui.js = routes, sheets, motion. The pages are here and in coachpages.js. */
-import * as K from './coach.js?v=29967609';
-import * as S from './data.js?v=29967609';
-import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967609';
-import { coachPages, welSheet, forget } from './coachpages.js?v=29967609';
-import { tr, lazy, LANG, setLang } from './lang.js?v=29967609';
+import * as K from './coach.js?v=29967612';
+import * as S from './data.js?v=29967612';
+import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967612';
+import { coachPages, welSheet, forget } from './coachpages.js?v=29967612';
+import { tr, lazy, LANG, setLang } from './lang.js?v=29967612';
 const { D, nameOf, group, left, isPT, hasReq, fmtPh, why, ls } = S, { esc, dt, dts, dtt, DAY, now, ymdA } = K;
 const view = $('view');
 export const APP = S.APP;
