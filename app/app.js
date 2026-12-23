@@ -10,16 +10,19 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* v104: clock times always show as 12-hour am/pm. Data keeps "HH:MM" (24 h); t12 turns it into "7:30 am".
    tp12 draws an hour / minute / am-pm picker that writes "HH:MM" into a hidden input carrying the given attributes,
-   and fires input + change on it, so the form code that listens on the hidden input keeps working. */
+   and fires input + change on it, so the form code that listens on the hidden input keeps working.
+   night = a bedtime: an empty picker starts on pm, and hours 12 to 4 turn it to am (12 pm would be noon) until am / pm is picked by hand. */
 const t12 = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim()); if (!m) return String(s || ''); const h = +m[1] % 24; return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'am' : 'pm'}`; };
-const tp12 = (attrs, val, label, step = 5) => {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(val || '')), H = m ? +m[1] % 24 : null, M = m ? +m[2] : null, ap = H == null ? '' : H < 12 ? 'am' : 'pm', h12 = H == null ? '' : (H % 12 || 12);
+const tp12 = (attrs, val, label, step = 5, night = false) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(val || '')), H = m ? +m[1] % 24 : null, M = m ? +m[2] : null, ap = H == null ? (night ? 'pm' : '') : H < 12 ? 'am' : 'pm', h12 = H == null ? '' : (H % 12 || 12);
   const mins = []; for (let i = 0; i < 60; i += step) mins.push(i); if (M != null && !mins.includes(M)) mins.push(M); mins.sort((a, b) => a - b);
   const id = (/\bid="([^"]+)"/.exec(attrs) || [])[1], hid = id ? ` id="${id}_h"` : '';
-  return `<span class="tp12" role="group" aria-label="${esc(label)}"><select class="in tp-h"${hid} aria-label="${esc(label)}: hour"><option value="">--</option>${Array.from({ length: 12 }, (_, i) => i + 1).map(n => `<option value="${n}"${n === h12 ? ' selected' : ''}>${n}</option>`).join('')}</select><b aria-hidden="true">:</b><select class="in tp-m" aria-label="${esc(label)}: minute">${mins.map(n => `<option value="${n}"${n === M ? ' selected' : ''}>${String(n).padStart(2, '0')}</option>`).join('')}</select><select class="in tp-ap" aria-label="${esc(label)}: am or pm"><option value="am"${ap !== 'pm' ? ' selected' : ''}>am</option><option value="pm"${ap === 'pm' ? ' selected' : ''}>pm</option></select><input type="hidden" ${attrs} value="${m ? String(H).padStart(2, '0') + ':' + m[2] : ''}"></span>`;
+  return `<span class="tp12"${night && !m ? ' data-night' : ''} role="group" aria-label="${esc(label)}"><select class="in tp-h"${hid} aria-label="${esc(label)}: hour"><option value="">--</option>${Array.from({ length: 12 }, (_, i) => i + 1).map(n => `<option value="${n}"${n === h12 ? ' selected' : ''}>${n}</option>`).join('')}</select><b aria-hidden="true">:</b><select class="in tp-m" aria-label="${esc(label)}: minute">${mins.map(n => `<option value="${n}"${n === M ? ' selected' : ''}>${String(n).padStart(2, '0')}</option>`).join('')}</select><select class="in tp-ap" aria-label="${esc(label)}: am or pm"><option value="am"${ap !== 'pm' ? ' selected' : ''}>am</option><option value="pm"${ap === 'pm' ? ' selected' : ''}>pm</option></select><input type="hidden" ${attrs} value="${m ? String(H).padStart(2, '0') + ':' + m[2] : ''}"></span>`;
 };
 document.addEventListener('change', e => {
   const g = e.target.closest && e.target.closest('.tp12'); if (!g || e.target.type === 'hidden') return;
+  if (e.target.matches('.tp-ap')) g.removeAttribute('data-night');
+  else if (g.hasAttribute('data-night') && e.target.matches('.tp-h')) { const n = +e.target.value; g.querySelector('.tp-ap').value = n === 12 || (n >= 1 && n <= 4) ? 'am' : 'pm'; }
   const h = g.querySelector('.tp-h').value, mm = g.querySelector('.tp-m').value, ap = g.querySelector('.tp-ap').value, out = g.querySelector('input[type=hidden]');
   out.value = h === '' ? '' : `${String((+h % 12) + (ap === 'pm' ? 12 : 0)).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   out.dispatchEvent(new Event('input', { bubbles: true })); out.dispatchEvent(new Event('change', { bubbles: true }));
@@ -423,6 +426,16 @@ function keepHere() {
   try { localStorage.setItem(userKey(USER.uid), JSON.stringify(S)); } catch (e) { toast('Phone me save nahi hua: storage bhari ho sakti hai.'); }
   try { localStorage.setItem('arclog_dirty_' + USER.uid, String(Date.now())); } catch (e) { }   /* v151: marked here too, for when cloud.js is not there (yet): slow or no internet */
 }
+/* logout: the page stays open (no reload), so nothing of this login may stay in it for the next one: drafts, search, open pages, rest timer, the drawn page */
+let LOGN = 0;   /* counts logouts: an answer that comes after one belongs to the old login and is dropped */
+function pageFresh() {
+  LOGN++; ptBusy = 0; document.body.classList.remove('ptg'); delete document.body.dataset.tab;
+  try { for (const k of ['arc_sel', 'arc_snap', 'arc_pick', 'arc_hm', 'arc_pf_later']) sessionStorage.removeItem(k); } catch (e) { }
+  stopRest(); if (TOUR) tourEnd(); cwSync();
+  editing = editSnap = viewing = hDraft = CUR = histMonth = progEx = PLDAY = DL = null; DLU = hDraft0 = rQuery = ''; rSearchOn = prShowAll = false; CURMODE = 'active'; progTab = 'week'; mwOff = 0; mwAll = false; MSEL = 'weightKg'; RMON = 0;
+  expanded.clear(); for (const o of [SCROLL, TABSUB]) for (const k in o) delete o[k];
+  const v = $('view'); v.innerHTML = ''; v.onclick = v.onkeydown = v.oninput = v.onchange = null;
+}
 /* Called by cloud.js */
 const App = {
   fresh, render: () => render(), lib: () => LIB, ptReload: () => ptLoad(true),
@@ -435,7 +448,7 @@ const App = {
   trashFit: l => trashFit(l),
   busy: () => !!document.querySelector('.modal') || (tab === 'workout' && sub === 'routine') || ptDirty() || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || ''),
   dropData(uid) { if (USER && USER.uid === uid) { S = null; PT = null; PTD = null; tab = 'workout'; sub = null; try { history.replaceState(ROOT, ''); } catch (e) { } } },
-  loggedOut() { S = null; USER = null; ACC = null; PT = null; PTD = null; document.querySelectorAll('.modal, .modal-ghost').forEach(m => m.remove()); tab = 'workout'; sub = null; try { history.replaceState(ROOT, ''); } catch (e) { } showApp(false); profBtn(); },
+  loggedOut() { S = null; USER = null; ACC = null; PT = null; PTD = null; document.querySelectorAll('.modal, .modal-ghost').forEach(m => m.remove()); tab = 'workout'; sub = null; try { history.replaceState(ROOT, ''); } catch (e) { } pageFresh(); showApp(false); profBtn(); },
   setAccess(a) { setAccess(a); }, accMode: () => accMode(), access: () => ACC,
   profileErr: (n, a, g, ph) => profileErr(n, a, g, ph), normPhone: x => normPhone(x),
   setCoachPic: p => setCoachPic(p),
@@ -481,7 +494,7 @@ document.addEventListener('click', e => { const b = e.target.closest('.gpick [da
 const focusField = el => { if (!el) return; if (el.type === 'hidden') { const b = document.querySelector(`[data-gfor="${el.id}"] [data-gv]`); if (b) b.focus(); } else el.focus(); };
 window.focusField = focusField;
 const initials = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '🙂';
-function profBtn() { const b = $('profBtn'); if (!b) return; if (!S || !USER) { b.hidden = true; return; }
+function profBtn() { const b = $('profBtn'); if (!b) return; if (!S || !USER) { b.hidden = true; b.textContent = ''; return; }
   const p = S.profile; b.hidden = false; b.innerHTML = `<span class="pb-av">${esc(p ? initials(p.name) : '🙂')}</span><span class="pb-nm">${esc(p ? p.name.split(' ')[0] : 'Profile')}</span>`;
   b.setAttribute('aria-label', 'Profile kholo'); }
 function profileSheet(first) {
@@ -524,7 +537,7 @@ function phoneAdopt() {
 function profSync() { const p = S && S.profile; if (!p || !ACC || ACC.admin || !window.cloudProfile) return;
   if (ACC.phone && ACC.phone !== p.phone && (ACC.phoneAt || 0) > (p.phoneAt || 0)) return;   /* admin's newer number wins */
   if (ACC.name === p.name && (ACC.phone || '') === (p.phone || '') && (ACC.age || null) === (p.age || null) && (ACC.gender || '') === (p.gender || '')) return;
-  window.cloudProfile(p).then(ok => { if (ok && ACC) { Object.assign(ACC, { name: p.name, phone: p.phone || '', phoneAt: p.phoneAt || 0, age: p.age || null, gender: p.gender || '' }); try { localStorage.setItem(accKey(USER.uid), JSON.stringify(ACC)); } catch (e) { } } }); }
+  const n0 = LOGN; window.cloudProfile(p).then(ok => { if (LOGN === n0 && ok && ACC) { Object.assign(ACC, { name: p.name, phone: p.phone || '', phoneAt: p.phoneAt || 0, age: p.age || null, gender: p.gender || '' }); try { localStorage.setItem(accKey(USER.uid), JSON.stringify(ACC)); } catch (e) { } } }); }
 const TRASH_DAYS = 30;
 /* deleted saved workouts and history workouts wait here for 30 days, then go for good */
 function trashPut(kind, item) { if (!item) return; S.trash = trashFit([{ id: uid(), kind, at: Date.now(), item: JSON.parse(JSON.stringify(item)) }, ...(S.trash || [])]); }
@@ -1447,7 +1460,7 @@ function render() {
    Data lives in pt/{uid} and pt/{uid}/checkins/{Sunday YYYY-MM-DD} (cloud.js); only the client and the admin can read it.
    A copy stays on the phone (arclog_pt_<uid>) so the tab opens fast and works offline. */
 const isPT = () => !!(ACC && ACC.pt && !ACC.admin);
-let PT = null, ptBusy = false, PTD = null;   /* PT = { uid, at, doc, checks, err }, PTD = the open form's draft */
+let PT = null, ptBusy = 0, PTD = null;   /* PT = { uid, at, doc, checks, err }, PTD = the open form's draft */
 const ptKey = u => 'arclog_pt_' + u;
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sundayOf = (t = new Date()) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); return d; };
@@ -1462,14 +1475,14 @@ function ptLoad(force) {
   if (!PT || PT.uid !== USER.uid) { try { const c = JSON.parse(localStorage.getItem(ptKey(USER.uid)) || 'null'); PT = c && c.uid === USER.uid ? { ...c, at: 0 } : null; } catch (e) { PT = null; } }
   if (!window.cloudPT || ptBusy) return;
   if (PT && PT.uid === USER.uid && !force && Date.now() - PT.at < 60000) return;
-  ptBusy = true; const u0 = USER.uid, before = JSON.stringify(PT && [PT.doc, PT.checks, PT.reports, PT.plan, PT.diet, PT.dietForm, PT.cnotes, PT.meas]);
-  window.cloudPT.get().then(r => { if (!USER || USER.uid !== u0) return; const wasDiet = PT && PT.diet; PT = { uid: u0, at: Date.now(), doc: r.doc, checks: r.checks, reports: r.reports || (PT && PT.reports) || {}, plan: r.plan === undefined ? (PT && PT.plan) || null : r.plan,
+  const u0 = USER.uid, busy = ptBusy = Math.random(), n0 = LOGN, before = JSON.stringify(PT && [PT.doc, PT.checks, PT.reports, PT.plan, PT.diet, PT.dietForm, PT.cnotes, PT.meas]);
+  window.cloudPT.get().then(r => { if (LOGN !== n0 || !USER || USER.uid !== u0) return; const wasDiet = PT && PT.diet; PT = { uid: u0, at: Date.now(), doc: r.doc, checks: r.checks, reports: r.reports || (PT && PT.reports) || {}, plan: r.plan === undefined ? (PT && PT.plan) || null : r.plan,
       diet: r.diet === undefined ? (PT && PT.diet) || null : r.diet, dietForm: r.dietForm === undefined ? (PT && PT.dietForm) || null : r.dietForm,
       cnotes: r.cnotes === undefined ? (PT && PT.cnotes) || {} : r.cnotes, meas: r.meas === undefined ? (PT && PT.meas) || [] : r.meas };
     if (dlMerge(r.dlog)) PT.dlch = Date.now(); if (dtCarry(wasDiet, PT.diet)) PT.dlch = Date.now();
     try { localStorage.setItem(ptKey(u0), JSON.stringify(PT)); } catch (e) { } })
-    .catch(() => { if (!USER || USER.uid !== u0) return; PT = PT && PT.uid === u0 ? { ...PT, at: Date.now(), err: !PT.doc && !PT.checks.length } : { uid: u0, at: Date.now(), doc: null, checks: [], err: true }; })
-    .finally(() => { ptBusy = false; if (!USER || USER.uid !== u0 || JSON.stringify(PT && [PT.doc, PT.checks, PT.reports, PT.plan, PT.diet, PT.dietForm, PT.cnotes, PT.meas]) === before && !(PT && PT.dlch > Date.now() - 5000) && !(PT && PT.err)) return;
+    .catch(() => { if (LOGN !== n0 || !USER || USER.uid !== u0) return; PT = PT && PT.uid === u0 ? { ...PT, at: Date.now(), err: !PT.doc && !PT.checks.length } : { uid: u0, at: Date.now(), doc: null, checks: [], err: true }; })
+    .finally(() => { if (ptBusy === busy) ptBusy = 0; if (LOGN !== n0 || !USER || USER.uid !== u0 || JSON.stringify(PT && [PT.doc, PT.checks, PT.reports, PT.plan, PT.diet, PT.dietForm, PT.cnotes, PT.meas]) === before && !(PT && PT.dlch > Date.now() - 5000) && !(PT && PT.err)) return;
       if (S && !LOCKED() && !document.querySelector('.modal') && ((tab === 'pt' && !ptDirty()) || (tab === 'workout' && !sub && !S.active) || (tab === 'history' && !String(sub || '').startsWith('e:')))) render(); });
 }
 const ptKeep = () => { if (PT && USER) try { localStorage.setItem(ptKey(USER.uid), JSON.stringify(PT)); } catch (e) { } };
@@ -1714,8 +1727,8 @@ function dlMerge(cloud) { if (!cloud || !USER) return false; const A = dlAll(); 
   const old = ymd(new Date(Date.now() - 40 * 864e5)); for (const k of Object.keys(A)) if (k < old) { delete A[k]; ch = true; }
   if (ch) try { localStorage.setItem(dlKey(), JSON.stringify(A)); } catch (e) { } return ch; }
 const dlGet = id => dlAll()[id] || null;
-function dlPut(id, rec) { const A = dlAll(); A[id] = { ...rec, at: Date.now(), pend: 1, mine: 1 }; try { localStorage.setItem(dlKey(), JSON.stringify(A)); } catch (e) { }
-  if (window.cloudPT && window.cloudPT.dayLog) window.cloudPT.dayLog(id, rec).then(r => { if (r !== 'queued' && A[id]) { delete A[id].pend; try { localStorage.setItem(dlKey(), JSON.stringify(A)); } catch (e) { } } }).catch(() => { }); }
+function dlPut(id, rec) { const A = dlAll(), n0 = LOGN; A[id] = { ...rec, at: Date.now(), pend: 1, mine: 1 }; try { localStorage.setItem(dlKey(), JSON.stringify(A)); } catch (e) { }
+  if (window.cloudPT && window.cloudPT.dayLog) window.cloudPT.dayLog(id, rec).then(r => { if (LOGN === n0 && r !== 'queued' && A[id]) { delete A[id].pend; try { localStorage.setItem(dlKey(), JSON.stringify(A)); } catch (e) { } } }).catch(() => { }); }
 const dtNum = v => Math.round(+v || 0);
 const optSum = o => (o && Array.isArray(o.items) ? o.items : []).reduce((t, x) => ({ kcal: t.kcal + (+x.kcal || 0), p: t.p + (+x.p || 0), c: t.c + (+x.c || 0), f: t.f + (+x.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
 const dtQty = x => { const q = +x.q; return q ? `${+q.toFixed(2)} ${x.u || ''}`.trim() : ''; };
@@ -1823,7 +1836,7 @@ function vPTDiet() {
       <textarea class="in" id="dfAv" data-f="avoidNote" rows="2" maxlength="300" placeholder="${L('Detail likho: jaise doodh se pet kharab, mushroom pasand nahi', 'Details: e.g. milk upsets my stomach, I don\'t like mushrooms')}" aria-label="${L('Jo nahi khate uski detail', 'Details')}">${esc(v.avoidNote)}</textarea>${fErr('avoid')}</fieldset>
     <fieldset class="card"><legend class="h">${L('Routine', 'Routine')}</legend>
       <div class="he-two"><div><label class="l" for="dfWk_h">${L('Uthne ka time', 'Wake-up time')}</label>${tp12('id="dfWk" data-f="wake"', v.wake, L('Uthne ka time', 'Wake-up time'))}</div>
-        <div><label class="l" for="dfSl_h">${L('Sone ka time', 'Bedtime')}</label>${tp12('id="dfSl" data-f="sleep"', v.sleep, L('Sone ka time', 'Bedtime'))}</div></div>${fErr('wake')}
+        <div><label class="l" for="dfSl_h">${L('Sone ka time', 'Bedtime')}</label>${tp12('id="dfSl" data-f="sleep"', v.sleep, L('Sone ka time', 'Bedtime'), 5, true)}</div></div>${fErr('wake')}
       <p class="l">${L('Workout kab karte ho?', 'When do you work out?')}</p>${chips('trainTime', PTO.dTrain, v.trainTime)}${fErr('trainTime')}
       <p class="l">${L('Khana kaun banata hai?', 'Who cooks your food?')}</p>${chips('cook', PTO.cook, v.cook, false, 'col')}${fErr('cook')}
       <p class="l">${L('Bahar ka khana kitni baar?', 'How often do you eat out?')}</p>${chips('outside', PTO.outside, v.outside, false, 'col')}${fErr('outside')}
@@ -1886,8 +1899,8 @@ function vPTOpt() {
         <p class="small pt-err" id="ptRqErr" role="alert"></p>
         <div class="pt-acts"><button class="btn wide" data-a="ptReq" type="button">Apply for PT</button>${waBtn('pt', 'alt')}</div></div>`}`;
   view.onclick = async e => { const b = e.target.closest('[data-a=ptReq]'); if (!b) return;
-    const note = ($('ptRq').value || '').trim(); b.disabled = true; b.textContent = 'Bhej rahe hain…';
-    try { await window.cloudPT.request(note, 'app'); PT = { ...(PT || { uid: USER.uid, checks: [] }), at: Date.now(), err: false, doc: { ...((PT && PT.doc) || {}), requestAt: Date.now(), requestNote: note } }; ptKeep(); toast('PT ke liye apply ho gaya ✓'); render(); }
+    const note = ($('ptRq').value || '').trim(); b.disabled = true; b.textContent = 'Bhej rahe hain…'; const n0 = LOGN;
+    try { await window.cloudPT.request(note, 'app'); if (LOGN !== n0) return; PT = { ...(PT || { uid: USER.uid, checks: [] }), at: Date.now(), err: false, doc: { ...((PT && PT.doc) || {}), requestAt: Date.now(), requestNote: note } }; ptKeep(); toast('PT ke liye apply ho gaya ✓'); render(); }
     catch (x) { b.disabled = false; b.textContent = 'Apply for PT'; $('ptRqErr').textContent = 'Request nahi gayi. Internet check karke dobara try karo.'; } };
 }
 /* PT client: form first, then the check-in, this week and the form summary */
@@ -2483,27 +2496,27 @@ async function ptSave(noNav) {
   if (keys.length) { const p = view.querySelector('.pt-err[id^=pe_]:not(:empty)'); if (p) { p.scrollIntoView({ block: 'center', behavior: 'smooth' }); const f = p.previousElementSibling && p.previousElementSibling.matches('input,select,textarea') ? p.previousElementSibling : null; if (f) setTimeout(() => f.focus({ preventScroll: true }), 300); }
     toast(keys.length === 1 ? L('Ek cheez baaki hai, laal likha dekho', '1 thing is missing, see the red text') : L(keys.length + ' cheezein baaki hain, laal likha dekho', keys.length + ' things are missing, see the red text'), 'bad'); return false; }
   const v = PTD.v, btn = view.querySelector('[data-a=ptSave]'), txt = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Save ho raha hai…'; }
-  const clip = (s, n) => String(s || '').trim().slice(0, n);
+  const clip = (s, n) => String(s || '').trim().slice(0, n), n0 = LOGN;
   try {
     if (PTD.kind === 'form') {
       const cm = v.hUnit === 'cm' ? ptNum(v.heightCm) : (ptNum(v.ft) * 12 + (+v.inch || 0)) * 2.54, first = !ptSubmitted();
       const a = { name: clip(v.name, 40).replace(/\s+/g, ' '), age: +v.age, gender: v.gender, hUnit: v.hUnit, heightCm: Math.round(cm * 10) / 10, weightKg: kg1(ptNum(v.weightKg)), targetKg: kg1(ptNum(v.targetKg)),
         train: v.train, goals: v.goals.slice(0, 5), ...(v.train !== 'run' ? { level: v.level } : {}), ...(v.train !== 'gym' ? { runLevel: v.runLevel } : {}), ...rcOut(v), daysPerWeek: +v.daysPerWeek, ...(v.offDays && v.offDays.length ? { offDays: v.offDays.map(Number).sort() } : {}), sessionMin: +v.sessionMin, setup: v.setup, injuries: v.injuries.slice(0, 10), injuryNote: clip(v.injuryNote, 500),
         conditions: v.conditions.slice(0, 8), conditionNote: clip(v.conditionNote, 500), diet: v.diet, sleepHrs: Math.round(ptNum(v.sleepHrs) * 2) / 2, job: v.job, smoke: v.smoke, alcohol: v.alcohol, ...(v.tobacco ? { tobacco: v.tobacco } : {}), habitNote: clip(v.habitNote, 500) };
-      const r = await window.cloudPT.saveA(a, first);
+      const r = await window.cloudPT.saveA(a, first); if (LOGN !== n0) return false;
       PT.doc = { ...(PT.doc || {}), a, submittedAt: first ? Date.now() : PT.doc.submittedAt, updatedAt: Date.now() }; ptKeep(); PTD = null; ptDraftDrop('form');
       if (a.daysPerWeek) syncWeeklyGoal(a.daysPerWeek, 'form');
       toast(r === 'queued' ? 'Phone me save hua, net aate hi Abhinav ko chala jayega' : first ? 'Form Abhinav ko chala gaya ✓' : 'Form save ho gaya ✓');
     } else if (PTD.kind === 'diet') {
       const first = !dfDone(), f = { diet: v.diet, meals: +v.meals, dayFood: clip(v.dayFood, 800), likes: clip(v.likes, 300), avoid: v.avoid.slice(0, 8), avoidNote: clip(v.avoidNote, 300), wake: v.wake, sleep: v.sleep, trainTime: v.trainTime,
         cook: v.cook, outside: v.outside, budget: v.budget, water: Math.round(ptNum(v.water) * 2) / 2, tea: Math.round(ptNum(v.tea)), supps: v.supps.slice(0, 7), suppNote: clip(v.suppNote, 300), note: clip(v.note, 400) };
-      const r = await window.cloudPT.saveDF(f, first);
+      const r = await window.cloudPT.saveDF(f, first); if (LOGN !== n0) return false;
       PT.dietForm = { f, at: first ? Date.now() : PT.dietForm.at, updatedAt: Date.now() }; ptKeep(); PTD = null; ptDraftDrop('diet');
       toast(r === 'queued' ? L('Phone me save hua, net aate hi Abhinav ko chala jayega', 'Saved on the phone; it goes to Abhinav when you are online') : first ? L('Diet form Abhinav ko chala gaya ✓', 'Diet form sent to Abhinav ✓') : L('Diet form save ho gaya ✓', 'Diet form saved ✓'));
     } else if (PTD.kind === 'meas') {
       const id = ym(), old = measThis(), c = { note: clip(v.note, 300) };
       for (const [k] of MS) { const s = String(v[k] ?? '').trim(); c[k] = s === '' ? null : kg1(ptNum(s)); }
-      const r = await window.cloudPT.meas(id, c, !old);
+      const r = await window.cloudPT.meas(id, c, !old); if (LOGN !== n0) return false;
       PT.meas = [...(PT.meas || []).filter(x => x.id !== id), { ...c, id, at: old ? old.at : Date.now(), updatedAt: Date.now() }].sort((x, y) => x.id < y.id ? -1 : 1); ptKeep(); PTD = null; ptDraftDrop('meas');
       toast(r === 'queued' ? L('Phone me save hua, net aate hi chala jayega', 'Saved on the phone; it goes up when you are online') : L('Measurements save ho gaye ✓', 'Measurements saved ✓'));
     } else {
@@ -2511,7 +2524,7 @@ async function ptSave(noNav) {
       const c = { week: old ? old.week : PT.checks.filter(x => x.id < id).length + 1, weightKg: kg1(ptNum(v.weightKg)), energy: +v.energy, pain: !!v.pain, painNote: v.pain ? clip(v.painNote, 500) : '',
         feedback: v.feedback, feedbackNote: clip(v.feedbackNote, 500), nextDays: +v.nextDays, nextNote: clip(v.nextNote, 300) };
       const dw = dietForCi(id); if (dw) Object.assign(c, { dietPct: dw.pct, dietDone: dw.done, dietTot: dw.tot });
-      const r = await window.cloudPT.checkin(id, c, !old);
+      const r = await window.cloudPT.checkin(id, c, !old); if (LOGN !== n0) return false;
       PT.checks = [...PT.checks.filter(x => x.id !== id), { ...c, id, at: old ? old.at : Date.now(), updatedAt: Date.now() }].sort((x, y) => x.id < y.id ? -1 : 1); ptKeep(); PTD = null; ptDraftDrop('ci');
       if (c.nextDays > 0) syncWeeklyGoal(c.nextDays, 'ci');
       toast(r === 'queued' ? 'Phone me save hua, net aate hi chala jayega' : old ? 'Check-in save ho gaya ✓' : 'Check-in Abhinav ko chala gaya ✓');
@@ -2519,6 +2532,7 @@ async function ptSave(noNav) {
     if (!noNav && tab === 'pt' && PTSUB(sub)) history.back();
     return true;
   } catch (x) {
+    if (LOGN !== n0) return false;
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = txt; }
     toast(x && x.code === 'permission-denied' ? 'Save nahi hua: PT abhi chalu nahi hai ya plan khatam hai. Abhinav se baat karo.' : 'Save nahi hua. Internet check karke dobara try karo.', 'bad');
     return false;
@@ -5368,25 +5382,33 @@ function vPRWall(used) {
 }
 /* ---------- weekly muscle map (Progress > Week) ----------
    Worked out from the workouts on the phone each time it is shown; nothing of it is saved. The exercise → muscle table and the pictures' names are in muscles.js.
-   A done set counts 1 for the main muscle and 0.5 for each helping one. Not counted: warm-up sets, cardio, running, stretches. Week = Monday to Sunday, the phone's time. */
+   A done set counts 1 for the main muscle and 0.5 for each helping one. A run counts by its time: 10 min = 1 set for calves and quads, 0.5 for hamstrings and glutes; a walk half of that (owner's choice).
+   Not counted: warm-up sets, cardio machines, stretches. "Total sets" stays strength only. Week = Monday to Sunday, the phone's time. */
 let mwOff = 0, mwAll = false, mwWarm = false;   /* weeks back; whole muscle list open; pictures fetched for offline use */
 const MUS_CACHE = new Map();
+const RUN_MUS = { main: 'calves', too: 'quads', help: ['hamstrings', 'glutes'] };
+const isMain = (r, m) => !!r && (r.main === m || r.too === m), isWalk = e => /\bwalk\b/i.test(e.name) && !/run/i.test(e.name);
 function musOf(e) {
   const k = e.id + '|' + e.name + '|' + e.muscle; if (MUS_CACHE.has(k)) return MUS_CACHE.get(k);
   const o = LIB_ORIG.get(e.id); let r;
-  if (o) r = MUS.MAP.get(o.imgName || o.name) || null;   /* in our own list: not in the table = no muscle of the map (stretches, shin) */
+  if (e.muscle === 'Running') r = exType(e).k === 'kt' ? RUN_MUS : null;
+  else if (o) r = MUS.MAP.get(o.imgName || o.name) || null;   /* in our own list: not in the table = no muscle of the map (stretches, shin) */
   else { const t = matchEx(e.name), to = t && t.id !== e.id && t.muscle === e.muscle && LIB_ORIG.get(t.id); r = (to && MUS.MAP.get(to.imgName || to.name)) || MUS.guess(e); }
   MUS_CACHE.set(k, r); return r;
 }
 const isLift = e => !['Cardio', 'Running'].includes(e.muscle) && !/stretch/i.test(e.name);
 const liftSets = it => isLift(exById(it.ex)) ? it.sets.filter(s => s.done && s.tag !== 'w').length : 0;
+const runSecs = it => it.sets.reduce((a, s) => a + (s.done && s.km > 0 && s.r > 0 ? +s.r : 0), 0);
+/* how many sets an exercise of a workout is worth on the map */
+const mwWorth = (it, e, r) => r === RUN_MUS ? runSecs(it) / 600 * (isWalk(e) ? .5 : 1) : liftSets(it);
 const monOf = off => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return d; };
 /* everything between two times: workouts, sets, km, records, and per muscle {n, main, ex: exercise id → sets} */
 function mwSum(a, b) {
   const ws = S.workouts.filter(w => w.start >= a && w.start < b), mus = {}; let sets = 0;
-  for (const w of ws) for (const it of w.items) { const n = liftSets(it); if (!n) continue; sets += n;
-    const e = exStay(exById(it.ex)), r = musOf(e); if (!r) continue;
-    for (const m of [r.main, ...r.help]) { const x = mus[m] || (mus[m] = { n: 0, main: 0, ex: new Map() }), v = m === r.main ? n : n / 2; x.n += v; if (m === r.main) x.main += n; x.ex.set(e.id, (x.ex.get(e.id) || 0) + v); } }
+  for (const w of ws) for (const it of w.items) { sets += liftSets(it);
+    const e = exStay(exById(it.ex)), r = musOf(e), n = r ? mwWorth(it, e, r) : 0; if (!n) continue; const run = r === RUN_MUS ? runSecs(it) : 0;
+    for (const m of [r.main, r.too, ...r.help]) { if (!m) continue; const x = mus[m] || (mus[m] = { n: 0, main: 0, ex: new Map(), secs: new Map() }), M = isMain(r, m), v = M ? n : n / 2; x.n += v; if (M) x.main += n; if (run) x.secs.set(e.id, (x.secs.get(e.id) || 0) + run); x.ex.set(e.id, (x.ex.get(e.id) || 0) + v); } }
+  for (const m in mus) if (!(mus[m].n = Math.round(mus[m].n * 10) / 10)) delete mus[m];   /* the number shown is the number that picks the colour */
   const km = ws.reduce((x, w) => x + kmOf(w), 0) + S.runs.reduce((x, r) => { const t = new Date(r.date + 'T12:00').getTime(); return x + (t >= a && t < b ? +r.km || 0 : 0); }, 0);
   return { ws, sets, km, mus, prs: ws.flatMap(w => (w.prs || []).map(p => String(p))) };
 }
@@ -5401,8 +5423,8 @@ const mwFirst = () => { const t = Math.min(...S.workouts.map(w => w.start)); let
 function mwTip(W, off) {
   const n = m => (W.mus[m] || {}).n || 0, main = (...l) => l.reduce((x, m) => x + ((W.mus[m] || {}).main || 0), 0), all = (...l) => l.reduce((x, m) => x + n(m), 0), now = off === 0, left = 6 - (new Date().getDay() + 6) % 7;
   if (!W.ws.length) return now ? L('Is hafte abhi koi workout nahi hua. Pehla workout save hote hi body par rang aane lagega.', 'No workout yet this week. The body starts to fill in as soon as you save the first one.') : L('Us hafte koi workout nahi hua.', 'There was no workout that week.');
-  if (!W.sets) return L('Is hafte koi strength set nahi hua, isliye body khaali hai. Ek strength workout bhi jodo.', 'No strength sets in this week, so the body is empty. Add a strength workout too.');
-  const miss = [['Legs', main('quads', 'hamstrings', 'glutes')], ['Back', main('lats', 'upper_back', 'lower_back')], ['Chest', main('chest')], ['Shoulders', all('shoulders')], ['Arms', all('biceps', 'triceps')], ['Core', all('abs', 'obliques')]].filter(x => !x[1]).map(x => x[0]);
+  if (!W.sets) return W.mus.calves ? L('Is hafte sirf running / walking hui. Ek strength workout bhi jodo.', 'Only running or walking in this week. Add a strength workout too.') : L('Is hafte koi strength set nahi hua, isliye body khaali hai. Ek strength workout bhi jodo.', 'No strength sets in this week, so the body is empty. Add a strength workout too.');
+  const miss = [['Legs', Math.floor(main('quads', 'hamstrings', 'glutes'))], ['Back', main('lats', 'upper_back', 'lower_back')], ['Chest', main('chest')], ['Shoulders', all('shoulders')], ['Arms', all('biceps', 'triceps')], ['Core', all('abs', 'obliques')]].filter(x => !x[1]).map(x => x[0]);
   if (miss.length) { const t = miss.slice(0, 2), hi = t.join(' aur '), en = t.join(' and '), pl = t.length > 1 || /s$/.test(t[0]);
     if (!now) return L(`Is hafte ${hi} nahi ${pl ? 'hue' : 'hua'}.`, `${en} ${pl ? 'were' : 'was'} not trained in this week.`);
     return L(`${hi} abhi baaki ${pl ? 'hain' : 'hai'}. ${left ? `Hafte me ${left} din aur ${left === 1 ? 'bacha hai' : 'bache hain'}.` : 'Aaj hafte ka aakhri din hai.'}`, `${en} ${pl ? 'are' : 'is'} still to do. ${left ? `${left} more ${left === 1 ? 'day' : 'days'} left in the week.` : 'Today is the last day of the week.'}`); }
@@ -5441,7 +5463,7 @@ function vProgWeek() {
     $('mwRest').innerHTML = `<div class="mw-tip" role="note"><span aria-hidden="true">${UIC.goal}</span><p>${esc(mwTip(W, mwOff))}</p></div>
       ${S.active && !mwOff ? `<p class="small mute mw-note">${L('Jo workout abhi chal raha hai, wo Finish karne par judega.', 'The workout that is running now is added when you finish it.')}</p>` : ''}
       <div class="stat mw-stat">${tile(W.ws.length, 'Workouts', d(W.ws.length, P.ws.length))}${tile(W.sets, L('Total sets', 'Total sets'), d(W.sets, P.sets))}${tile(W.prs.length, L('Naye record', 'New records'), d(W.prs.length, P.prs.length))}</div>
-      ${hasP ? `<p class="small mute mw-note">${mwOff ? L('Farak: us se pichhle hafte se', 'Change: from the week before') : L('Farak: pichhle hafte isi din, isi waqt tak se', 'Change: from last week up to this same day and time')}${W.km ? ` · <span class="nw">${kmTxt(W.km)} run</span>` : ''}</p>` : W.km ? `<p class="small mute mw-note">${kmTxt(W.km)} run</p>` : ''}
+      ${hasP ? `<p class="small mute mw-note">${mwOff ? L('Farak: us se pichhle hafte se', 'Change: from the week before') : L('Farak: pichhle hafte isi din, isi waqt tak se', 'Change: from last week up to this same day and time')}${W.km ? ` · <span class="nw">${kmTxt(W.km)} run / walk</span>` : ''}</p>` : W.km ? `<p class="small mute mw-note">${kmTxt(W.km)} run / walk</p>` : ''}
       ${W.prs.length ? `<div class="card mw-prs"><p class="h">${L('Naye record', 'New records')}</p>${W.prs.slice(0, 5).map(p => { const i = p.indexOf(': '); return `<div class="mw-pr"><span class="rr-ic" aria-hidden="true">${UIC.cup}</span><span class="sp"><b>${esc(i > 0 ? p.slice(0, i) : p)}</b>${i > 0 ? `<small>${esc(p.slice(i + 2))}</small>` : ''}</span></div>`; }).join('')}${W.prs.length > 5 ? `<p class="small mute" style="margin:8px 0 0">${L(`aur ${W.prs.length - 5}, History me dekho`, `and ${W.prs.length - 5} more in History`)}</p>` : ''}</div>` : ''}
       <div class="card mw-list"><p class="h">${L('Kis muscle ke kitne sets', 'Sets per muscle')}</p>
         ${shown.map(m => { const x = W.mus[m].n; return `<button type="button" data-mus="${m}"><span>${MUS.NAMES[m]}</span><i aria-hidden="true"><u class="mw-c${mwLvl(x)}" style="width:${Math.max(4, x / max * 100)}%"></u></i><b>${mwN(x)}</b></button>`; }).join('') || `<p class="small mute" style="margin:0">${L('Abhi koi set nahi.', 'No sets yet.')}</p>`}
@@ -5467,22 +5489,22 @@ function vProgWeek() {
 /* one muscle: its sets in the shown week and where they came from, when it was last trained, exercises for it */
 function mwSheet(m) {
   const W = mwSum(monOf(mwOff).getTime(), monOf(mwOff + 1).getTime()), P = mwSum(monOf(mwOff - 1).getTime(), monOf(mwOff).getTime()), x = W.mus[m], p = (P.mus[m] || {}).n || 0;
-  const mainly = e => (musOf(e) || {}).main === m, cnt = new Map(); let last = 0;
-  for (const w of S.workouts) for (const it of w.items) { if (!liftSets(it)) continue; const e = exStay(exById(it.ex)), r = musOf(e); if (!r) continue; if (r.main === m) cnt.set(e.id, (cnt.get(e.id) || 0) + 1); if ((r.main === m || r.help.includes(m)) && w.start > last) last = w.start; }
+  const mainly = e => isMain(musOf(e), m), cnt = new Map(); let last = 0;
+  for (const w of S.workouts) for (const it of w.items) { const e = exStay(exById(it.ex)), r = musOf(e); if (!r || !mwWorth(it, e, r)) continue; if (isMain(r, m)) cnt.set(e.id, (cnt.get(e.id) || 0) + 1); if ((isMain(r, m) || r.help.includes(m)) && w.start > last) last = w.start; }
   const mine = [...cnt].sort((a, b) => b[1] - a[1]).map(([id]) => exById(id)).filter(e => !e.hidden && e.name !== 'Unknown exercise'), done = new Set(x ? x.ex.keys() : []);
-  const idea = [...new Set([...mine, ...LIB.filter(e => !e.hidden && mainly(e))])].filter(e => !done.has(e.id)).slice(0, 3);
+  const idea = [...new Set([...mine, ...LIB.filter(e => !e.hidden && mainly(e))])].filter(e => !done.has(e.id) && e.muscle !== 'Running').slice(0, 3);
   const row = (e, r) => `<button type="button" class="mw-ex" data-ex="${esc(e.id)}">${thumb(e, 'sm')}<span class="sp"><b>${esc(e.name)}</b>${r ? `<small>${r}</small>` : ''}</span></button>`;
   modal(`<div class="mw-sheet" data-noi18n><p class="h">${MUS.NAMES[m]}</p>
     <div class="stat two"><div><b>${mwN(x ? x.n : 0)}</b><span>${mwName(mwOff)} (sets)</span></div><div><b>${mwN(p)}</b><span>${mwOff ? L('Us se pichhle hafte', 'Week before') : L('Pichhle poore hafte', 'All of last week')}</span></div></div>
     <p class="small mute mw-last">${last ? L(`Aakhri baar: ${fmtDate(last)}`, `Last trained: ${fmtDate(last)}`) : L('Ye muscle abhi tak train nahi hua.', 'This muscle has not been trained yet.')}</p>
-    ${x ? `<p class="mw-sub">${L('Kahan se aaye', 'Where they came from')}</p>${[...x.ex].sort((a, b) => b[1] - a[1]).map(([id, n]) => { const e = exById(id); return row(e, `${mwSets(n)}${mainly(e) ? '' : L(' · madad ki, aadha gina', ' · helped, counted as half')}`); }).join('')}` : ''}
+    ${x ? `<p class="mw-sub">${L('Kahan se aaye', 'Where they came from')}</p>${[...x.ex].sort((a, b) => b[1] - a[1]).map(([id, n]) => { const e = exById(id); const t = x.secs.get(id); return row(e, `${mwSets(Math.round(n * 10) / 10)}${t ? ` · ${Math.max(1, Math.round(t / 60))} min` : ''}${mainly(e) ? '' : L(' · madad ki, aadha gina', ' · helped, counted as half')}`); }).join('')}` : ''}
     ${idea.length ? `<p class="mw-sub">${L(`${MUS.NAMES[m]} ke liye exercises`, `Exercises for ${MUS.NAMES[m]}`)}</p>${idea.map(e => row(e, cnt.has(e.id) ? L('Aap pehle kar chuke ho', 'You have done this before') : esc(e.equip || ''))).join('')}` : ''}
     <button class="btn alt wide" data-a="x" type="button" style="margin-top:14px">${L('Band karo', 'Close')}</button></div>`, (e, close) => {
       const r = e.target.closest('[data-ex]'); if (r) return exInfo(exById(r.dataset.ex)); if (e.target.closest('[data-a=x]')) close(); });
 }
 function mwInfo() {
   infoSheet({ ic: 'i', t: L('Sets kaise gine jaate hain', 'How sets are counted'), lead: L('Jis muscle ke zyada sets, uska rang utna gehra.', 'The more sets a muscle gets, the deeper its colour.'),
-    pts: [L('Main muscle ko har set ka <b>1</b>, madad karne wale muscle ko <b>0.5</b>. Jaise Bench Press: Chest 1, Triceps 0.5.', 'The main muscle gets <b>1</b> per set, a helping muscle <b>0.5</b>. Bench Press, for example: Chest 1, Triceps 0.5.'), L('Warm-up sets, cardio, running aur stretching nahi gine jaate.', 'Warm-up sets, cardio, running and stretching are not counted.'), L('Hafta Monday se Sunday tak hai.', 'A week runs from Monday to Sunday.'), L('Body ke kisi bhi muscle par tap karke uski exercises dekho.', 'Tap any muscle on the body to see its exercises.')] });
+    pts: [L('Main muscle ko har set ka <b>1</b>, madad karne wale muscle ko <b>0.5</b>. Jaise Bench Press: Chest 1, Triceps 0.5.', 'The main muscle gets <b>1</b> per set, a helping muscle <b>0.5</b>. Bench Press, for example: Chest 1, Triceps 0.5.'), L('Running time se ginti hai: <b>10 min = 1 set</b> calves aur quads ko, aadha hamstrings aur glutes ko. Walk ka aadha ginta hai.', 'Running counts by time: <b>10 min = 1 set</b> for calves and quads, half for hamstrings and glutes. A walk counts half of that.'), L('Total sets me sirf strength ke sets hain. Warm-up sets, cardio machines aur stretching nahi gine jaate.', 'Total sets has strength sets only. Warm-up sets, cardio machines and stretching are not counted.'), L('Hafta Monday se Sunday tak hai.', 'A week runs from Monday to Sunday.'), L('Body ke kisi bhi muscle par tap karke uski exercises dekho.', 'Tap any muscle on the body to see its exercises.')] });
 }
 function vProgress() {
   const used = [...new Set(S.workouts.flatMap(w => w.items.map(it => it.ex)))].map(exById).sort((a, b) => a.name.localeCompare(b.name));

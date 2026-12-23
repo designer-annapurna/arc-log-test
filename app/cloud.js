@@ -22,8 +22,10 @@ const auth = getAuth(app);
 auth.languageCode = 'hi';
 setPersistence(auth, indexedDBLocalPersistence).catch(() => setPersistence(auth, browserLocalPersistence).catch(() => { }));
 let db;
-try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
-catch (e) { db = initializeFirestore(app, {}); }
+const openDb = () => { try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+  catch (e) { db = initializeFirestore(app, {}); } };
+openDb();
+let wiping = null;   /* logout is clearing Firestore's offline copy: a new login waits for it */
 
 const $ = id => document.getElementById(id);
 const App = window.App;
@@ -106,7 +108,7 @@ async function push() {
     lastErr = ''; sendN = 0; done();
   } catch (e) { bad = e.code || 'x'; }
   pending--; showStatus();
-  if (uidNow !== uid || synced !== mine) { if (again && uidNow === uid) sendNow(); return; }   /* the account was read again meanwhile */
+  if (uidNow !== uid || synced !== mine) { if (again && uidNow) sendNow(); return; }   /* the account was read again meanwhile */
   if (!bad) { if (again) sendNow(); return; }
   if (bad === 'arc-changed') { loaded = false; retryN = 0; const u = auth.currentUser; if (u) load(u); return; }
   if (bad === 'permission-denied') {
@@ -178,8 +180,8 @@ function loadSoon() {
 addEventListener('online', () => { retryN = 0; if (!loaded && !loading && readOk && auth.currentUser) { clearTimeout(retryT); retryT = setTimeout(() => { if (!loaded && !loading && readOk && auth.currentUser) load(auth.currentUser); }, 600); } });
 
 async function load(user) {
-  if (loading) return; loading = true; clearTimeout(retryT);
-  try { await loadNow(user); } finally { loading = false; if (!loaded && readOk && uidNow) loadSoon(); }
+  if (loading) return; const mine = loading = {}; clearTimeout(retryT);   /* logout sets it free: the next login must not wait for the old one's answer */
+  try { await loadNow(user); } finally { if (loading !== mine) return; loading = false; if (!loaded && readOk && uidNow) loadSoon(); }
 }
 async function loadNow(user) {
   loaded = false; uidNow = user.uid;
@@ -291,7 +293,7 @@ async function accessCheck(user) {
     return 'offline';
   }
   if (!sameUser(user)) return 'same';
-  await getWa();
+  await getWa(); if (!sameUser(user)) return 'same';
   if (!snap.exists()) {
     /* no record on the server = a brand-new start (new sign-up, or the admin removed the old record):
        nothing from an older life of this login may come back from the phone */
@@ -418,8 +420,8 @@ onAuthStateChanged(auth, user => {
   if (accUnsub) { accUnsub(); accUnsub = null; }
   readOk = false;
   if (user) { hadUser = true; const pv = user.providerData || []; if (pv.length === 1 && !lastM()) markM(pv[0].providerId === 'google.com' ? 'google' : 'email');
-    App.setUser({ uid: user.uid, email: user.email }); accessCheck(user).then(() => watchAccess(user)); }
-  else { uidNow = null; loaded = false; baseNow = null; clearTimeout(retryT); clearTimeout(sendT); App.setUser(null); App.loggedOut(); if (hadUser) { hadUser = false; setMode('login'); setStage('home'); }
+    App.setUser({ uid: user.uid, email: user.email }); Promise.resolve(wiping).then(() => sameUser(user) && accessCheck(user).then(() => watchAccess(user))); }
+  else { uidNow = null; loaded = loading = false; synced = { meta: null, ver: null, w: new Map(), r: new Map() }; baseNow = null; lastErr = ''; clearTimeout(timer); timer = null; clearTimeout(retryT); clearTimeout(sendT); App.setUser(null); App.loggedOut(); if (hadUser) { hadUser = false; formFresh(); setMode('login'); setStage('home'); }
     let k = false; try { k = !!sessionStorage.getItem('arc_kicked'); sessionStorage.removeItem('arc_kicked'); } catch (e) { }
     if (k) { setMode('login'); $('aErr').style.color = 'var(--yel)'; $('aErr').textContent = 'Aapka account doosre phone par login hua, isliye yahan se logout ho gaya. Ek account ek samay par ek hi phone par chalta hai.'; } }
 });
@@ -443,11 +445,15 @@ window.cloudLogout = async () => { if (isDirty()) sendNow();
   if (accUnsub) { accUnsub(); accUnsub = null; }
   const u = auth.currentUser, uid = u && u.uid, clean = !!uid && !pending && !lsGet(DIRTYK(uid));
   if (uid) try { localStorage.removeItem(SID(uid)); } catch (e) { }
-  await signOut(auth);
+  let done; if (clean) wiping = new Promise(r => done = r);
+  try { await signOut(auth); } catch (e) { if (done) { wiping = null; done(); } throw e; }
   if (!clean) return;
   wipeLocal(uid);
-  try { await terminate(db); await clearIndexedDbPersistence(db); } catch (e) { }       /* Firestore's own offline copy */
-  location.reload(); };
+  /* Firestore's own offline copy. The page is not loaded again (that showed the loading screen for a second between two login screens): the login screen stays and Firestore is opened new behind it */
+  const old = db, most = p => Promise.race([p, new Promise(r => setTimeout(r, 4000))]);
+  try { await most(terminate(old)); await most(clearIndexedDbPersistence(old)); } catch (e) { }
+  try { openDb(); } catch (e) { return location.reload(); }
+  wiping = null; done(); };
 
 /* ---------- account delete ---------- */
 window.cloudDelete = () => {
@@ -532,6 +538,10 @@ function setStage(s) {
   const l = lastM(); $('aGoogle').querySelector('.a-last').hidden = l !== 'google'; $('aMail').querySelector('.a-last').hidden = l !== 'email';
   if (s !== 'home') window.scrollTo(0, 0);
 }
+/* after a logout the page stays open: what was typed for the last login goes away */
+const formFresh = () => { for (const i of ['aEmail', 'aPw', 'aName', 'aAge', 'aPhone', 'aGender']) $(i).value = '';
+  document.querySelectorAll('[data-gfor=aGender] [data-gv]').forEach(b => b.setAttribute('aria-checked', 'false'));
+  $('aPw').type = 'password'; $('aShow').setAttribute('aria-pressed', false); $('aShow').setAttribute('aria-label', 'Password dikhao'); };
 /* the arrow on the form and the phone's back button: reset → login → the two buttons. false = nothing to close */
 window.authBack = () => {
   if (stage === 'home') return false;

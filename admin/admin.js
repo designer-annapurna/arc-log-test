@@ -1,12 +1,12 @@
 /* Arc Admin (v200, written from scratch 22 Dec 2026). Three tabs: Aaj (what has to be done), Clients, Paise. Everything else is in Settings.
    A client has one page: on top what to do now, below it one row per job, and each job is its own page.
    data.js = Firebase, coach.js = coaching logic, ui.js = routes, sheets, motion. The pages are here and in coachpages.js. */
-import * as K from './coach.js?v=29967612';
-import * as S from './data.js?v=29967612';
-import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967612';
-import { coachPages, welSheet, forget } from './coachpages.js?v=29967612';
-import { tr, lazy, LANG, setLang } from './lang.js?v=29967612';
-const { D, nameOf, group, left, isPT, hasReq, fmtPh, why, ls } = S, { esc, dt, dts, dtt, DAY, now, ymdA } = K;
+import * as K from './coach.js?v=29967785';
+import * as S from './data.js?v=29967785';
+import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967785';
+import { coachPages, welSheet, forget } from './coachpages.js?v=29967785';
+import { tr, lazy, LANG, setLang } from './lang.js?v=29967785';
+const { D, nameOf, ownName, group, left, isPT, hasReq, fmtPh, why, ls } = S, { esc, dt, dts, dtt, DAY, now, ymdA } = K;
 const view = $('view');
 export const APP = S.APP;
 /* prices the owner told (Dec 2026); only a suggestion in the payment box, the amount can always be changed */
@@ -27,7 +27,9 @@ export function face(c, big) {
   return `<span class="face g-${g}${g === 'active' && l <= 7 ? ' soon' : ''}${isPT(c) ? ' pt' : ''}${big ? ' big' : ''}">${arc(part, big ? 37 : 22, big ? 4 : 3)}<b>${esc(ini(nameOf(c)))}</b></span>`;
 }
 /* pages inside a client carry the client's name above the title */
-export const head = (t, right = '') => { const c = R.p === 'client' && R.s ? S.byId(R.id) : null; return `<div class="hd"><button class="rb" type="button" data-a="back" aria-label="${tr('Wapas')}">${ic('back', 2.4)}</button><h1>${c ? `<small>${esc(nameOf(c))}</small>` : ''}${t}</h1>${right}</div>`; };
+/* the client's own name, a line under the name the coach gave */
+const ownLine = c => { const n = ownName(c); return n ? `<small class="onm">${tr('Naam: {0}', esc(n))}</small>` : ''; };
+export const head = (t, right = '') => { const c = R.p === 'client' && R.s ? S.byId(R.id) : null; return `<div class="hd"><button class="rb" type="button" data-a="back" aria-label="${tr('Wapas')}">${ic('back', 2.4)}</button><h1>${c ? `<small>${esc(nameOf(c))}${ownName(c) ? ` · ${esc(ownName(c))}` : ''}</small>` : ''}${t}</h1>${right}</div>`; };
 export const moreBtn = lazy(() => `<button class="rb" type="button" data-a="more" aria-label="${tr('Aur options')}">${ic('dots', 2.6)}</button>`);
 export const row = (i, t, s, a, o = {}) => `<button class="row${o.cls ? ' ' + o.cls : ''}" type="button" data-a="${a}"${o.i != null ? ` data-i="${esc(o.i)}"` : ''}><i class="ri">${o.img || ic(i)}</i><span class="sp"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${o.end || ''}${o.plain ? '' : `<i class="go">${ic('next', 2.4)}</i>`}</button>`;
 export const empty = (i, t, s, btn = '') => `<div class="none"><i>${ic(i, 1.8)}</i><b>${t}</b><p>${s}</p>${btn}</div>`;
@@ -69,13 +71,13 @@ const allJobs = () => D.cl.filter(c => c.status !== 'deleted').flatMap(c => S.jo
 const VERB = { approve: 'Approve', ptreq: 'Dekho', week: 'Kholo', dir: 'Kholo', train: 'Kholo', diet: 'Kholo', renew: 'Badhao' };
 const REMIND = { form: c => `Namaste ${first(c.name)}! Arc Log app me PT tab kholke apna assessment form bhar do. Usi se aapka plan banega.`, ci: c => `Namaste ${first(c.name)}! Is Sunday ka check-in abhi baaki hai. Arc Log app me PT tab kholo, 2 minute lagenge. Usi se agle hafte ka plan banega.`, renew: c => `Namaste ${first(c.name)}! Aapka Arc Log plan ${c.exp && c.exp < now() ? 'khatam ho gaya hai' : dts(c.exp) + ' ko khatam ho raha hai'}. Aage continue karna hai to bata do.` };
 export function doJob(j) { const c = j.c; ({ approve: () => planSheet(c), renew: () => planSheet(c), ptreq: () => ptAsk(c), week: () => go({ p: 'client', id: c.id, s: 'week', w: j.w }), dir: () => go({ p: 'client', id: c.id, s: 'dir' }), train: () => go({ p: 'client', id: c.id, s: 'train' }), diet: () => go({ p: 'client', id: c.id, s: 'diet' }) })[j.k](); }
-const jobCard = (j, i, who = true) => { const wa = REMIND[j.k] && j.c.phone, body = `${who ? face(j.c) : ''}<span class="sp">${who ? `<b>${esc(nameOf(j.c))}</b>` : ''}<span class="jt">${esc(j.t)}</span><small>${esc(j.s)}</small></span>`;
+const jobCard = (j, i, who = true) => { const wa = REMIND[j.k] && j.c.phone, body = `${who ? face(j.c) : ''}<span class="sp">${who ? `<b>${esc(nameOf(j.c))}</b>${ownLine(j.c)}` : ''}<span class="jt">${esc(j.t)}</span><small>${esc(j.s)}</small></span>`;
   const wb = wa ? `<a class="rb wa" href="${waLink(j.c, REMIND[j.k](j.c))}" target="_blank" rel="noopener" aria-label="${tr('{0} ko WhatsApp par yaad dilao', esc(nameOf(j.c)))}">${ic('wa')}</a>` : '';
   return j.sec === 'wait' ? `<div class="job wait"><button class="jb" type="button" data-a="open" data-i="${esc(j.c.id)}">${body}</button>${wb}</div>`
     : `<div class="job${j.pain ? ' pain' : ''}"><button class="jb" type="button" data-a="job" data-i="${i}">${body}<span class="pill">${tr(VERB[j.k])}</span></button>${j.k === 'renew' ? wb : ''}</div>`; };
 /* one client, one card: several jobs of a client stand under the name */
 const jobCards = (L, J) => { const M = new Map(); L.forEach(j => M.set(j.c.id, [...(M.get(j.c.id) || []), j]));
-  return [...M.values()].map(X => X.length === 1 ? jobCard(X[0], J.indexOf(X[0])) : `<div class="job many"><button class="jb" type="button" data-a="open" data-i="${esc(X[0].c.id)}">${face(X[0].c)}<span class="sp"><b>${esc(nameOf(X[0].c))}</b><small>${tr('{0} kaam', X.length)}</small></span></button>${X.map(j => `<button class="jb in" type="button" data-a="job" data-i="${J.indexOf(j)}"><span class="sp"><span class="jt${j.pain ? ' bad' : ''}">${esc(j.t)}</span><small>${esc(j.s)}</small></span><span class="pill">${tr(VERB[j.k])}</span></button>`).join('')}</div>`).join(''); };
+  return [...M.values()].map(X => X.length === 1 ? jobCard(X[0], J.indexOf(X[0])) : `<div class="job many"><button class="jb" type="button" data-a="open" data-i="${esc(X[0].c.id)}">${face(X[0].c)}<span class="sp"><b>${esc(nameOf(X[0].c))}</b>${ownLine(X[0].c)}<small>${tr('{0} kaam', X.length)}</small></span></button>${X.map(j => `<button class="jb in" type="button" data-a="job" data-i="${J.indexOf(j)}"><span class="sp"><span class="jt${j.pain ? ' bad' : ''}">${esc(j.t)}</span><small>${esc(j.s)}</small></span><span class="pill">${tr(VERB[j.k])}</span></button>`).join('')}</div>`).join(''); };
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const dots = q => { const t = (new Date().getDay() + 6) % 7; return `<span class="wdots" aria-label="${tr('Is hafte {0} din workout', q.days.length)}">${DAYS.map((x, i) => `<i class="${q.days.includes(i) ? 'on' : ''}${i === t ? ' now' : ''}">${x}</i>`).join('')}</span>`; };
 let coachErr = '';
@@ -93,7 +95,7 @@ function vToday(here, dir) {
     ${G.map(([k, t]) => `<h2 class="sh">${t}<span>${sec(k).length}</span></h2><div class="jobs">${jobCards(sec(k), J)}</div>`).join('')}
     ${wait && !coachErr ? loading : ''}
     ${!J.length && !wait ? (D.cl.some(c => c.status !== 'deleted') ? `<div class="none good"><i>${ic('ok', 2.4)}</i><b>${tr('Aaj ka kaam poora')}</b><p>${tr('Naya check-in, request ya khatam hota plan yahin dikhega.')}</p></div>` : empty('people', tr('Abhi koi client nahi'), tr('Client app ka link bhejo. Wo account banayega, phir yahin approve karne ko dikhega.'), `<button class="btn" type="button" data-a="invite">${ic('send')}${tr('App ka link bhejo')}</button>`)) : ''}
-    ${pt.some(c => S.quickNow(c)) ? `<h2 class="sh">${tr('PT clients, is hafte')}</h2><div class="box">${pt.filter(c => S.quickNow(c)).map(c => `<button class="row wk" type="button" data-a="open" data-i="${esc(c.id)}"><span class="sp"><b>${esc(nameOf(c))}</b></span>${dots(S.quickNow(c))}</button>`).join('')}</div>` : ''}`,
+    ${pt.some(c => S.quickNow(c)) ? `<h2 class="sh">${tr('PT clients, is hafte')}</h2><div class="box">${pt.filter(c => S.quickNow(c)).map(c => `<button class="row wk" type="button" data-a="open" data-i="${esc(c.id)}"><span class="sp"><b>${esc(nameOf(c))}</b>${ownLine(c)}</span>${dots(S.quickNow(c))}</button>`).join('')}</div>` : ''}`,
     { job: i => J[+i] && doJob(J[+i]), tab: i => tab(i), invite, cre: () => { coachErr = ''; draw(null); } });
   if (wait && !coaching && !coachErr) { coaching = loadCoach().finally(() => { coaching = null; if (R.p === 'today' && !sheetOpen()) draw(null); }); }
 }
@@ -111,11 +113,11 @@ async function ptAsk(c) {
 /* ================= Clients ================= */
 let cq = '', openG = new Set();
 const cRow = c => { const g = group(c), q = isPT(c) && S.quickNow(c), side = g === 'active' ? (c.unlimited ? '∞' : `${Math.max(0, Math.ceil(left(c)))}<small>${tr('din')}</small>`) : '';
-  return `<button class="row cl" type="button" data-a="open" data-i="${esc(c.id)}">${face(c)}<span class="sp"><b>${esc(nameOf(c))}</b>${isPT(c) ? '<em class="tag">PT</em>' : hasReq(c) ? '<em class="tag">PT request</em>' : ''}<small>${q ? dots(q) : g === 'pending' ? `${c.req ? dtt(c.req) : ''}` : g === 'over' ? `${tr('{0} ko khatam', dts(c.exp))}` : g === 'deleted' ? (c.deletedBy === 'admin' ? tr('Aapne delete kiya') : tr('Khud delete kiya')) + (c.del ? ', ' + dts(c.del) : '') : c.phone ? esc(fmtPh(c.phone)) : esc(c.email || '')}</small></span><span class="side">${side}</span></button>`; };
+  return `<button class="row cl" type="button" data-a="open" data-i="${esc(c.id)}">${face(c)}<span class="sp"><b>${esc(nameOf(c))}</b>${isPT(c) ? '<em class="tag">PT</em>' : hasReq(c) ? '<em class="tag">PT request</em>' : ''}${ownLine(c)}<small>${q ? dots(q) : g === 'pending' ? `${c.req ? dtt(c.req) : ''}` : g === 'over' ? `${tr('{0} ko khatam', dts(c.exp))}` : g === 'deleted' ? (c.deletedBy === 'admin' ? tr('Aapne delete kiya') : tr('Khud delete kiya')) + (c.del ? ', ' + dts(c.del) : '') : c.phone ? esc(fmtPh(c.phone)) : esc(c.email || '')}</small></span><span class="side">${side}</span></button>`; };
 function vClients() {
-  const words = () => cq.toLowerCase().split(/\s+/).filter(Boolean), hay = c => [nameOf(c), c.name, c.email, c.phone, fmtPh(c.phone)].join(' ').toLowerCase(), hit = (c, ws) => ws.every(w => hay(c).includes(w.replace(/^0(?=\d{10}$)/, '')));
+  const words = () => cq.toLowerCase().split(/\s+/).filter(Boolean);
   const by = { pending: (a, b) => (b.req || 0) - (a.req || 0), active: (a, b) => isPT(b) - isPT(a) || nameOf(a).localeCompare(nameOf(b)), over: (a, b) => (b.exp || 0) - (a.exp || 0), band: (a, b) => (b.upd || 0) - (a.upd || 0), deleted: (a, b) => (b.del || 0) - (a.del || 0) };
-  const list = () => { const ws = words(), G = [['pending', tr('Approve karna hai')], ['active', tr('Chal rahe hain')], ['over', tr('Plan khatam')], ['band', tr('Band kiye hue')], ['deleted', tr('Delete ho gaye')]].map(([k, t]) => [k, t, D.cl.filter(c => group(c) === k && hit(c, ws)).sort(by[k])]).filter(x => x[2].length);
+  const list = () => { const ws = words(), G = [['pending', tr('Approve karna hai')], ['active', tr('Chal rahe hain')], ['over', tr('Plan khatam')], ['band', tr('Band kiye hue')], ['deleted', tr('Delete ho gaye')]].map(([k, t]) => [k, t, D.cl.filter(c => group(c) === k && S.finds(c, cq)).sort(by[k])]).filter(x => x[2].length);
     return G.map(([k, t, L]) => { const fold = (k === 'band' || k === 'deleted') && !ws.length && !openG.has(k); return `<h2 class="sh">${fold || openG.has(k) ? `<button type="button" data-a="fold" data-i="${k}" aria-expanded="${!fold}">${t}<span>${L.length}</span><i class="${fold ? '' : 'up'}">${ic('next', 2.4)}</i></button>` : `${t}<span>${L.length}</span>`}</h2>${fold ? '' : `<div class="box">${L.map(cRow).join('')}</div>`}`; }).join('') || (cq ? empty('search', tr('Koi nahi mila'), `${tr('"{0}" naam, email ya number se koi client nahi hai.', esc(cq))}`) : empty('people', tr('Abhi koi client nahi'), tr('Client app ka link bhejo. Wo account banayega, phir yahin dikhega.'), `<button class="btn" type="button" data-a="invite">${ic('send')}${tr('App ka link bhejo')}</button>`)); };
   page(`<h1 class="big">${tr('Clients')}</h1><label class="find">${ic('search')}<input id="cq" type="search" placeholder="${tr('Naam ya number')}" value="${esc(cq)}" autocomplete="off" aria-label="${tr('Client dhoondo')}"></label><div id="cL">${list()}</div>`,
     { fold: k => { openG.has(k) ? openG.delete(k) : openG.add(k); draw(null); }, invite }, e => { if (e.target.id === 'cq') { cq = e.target.value; $('cL').innerHTML = list(); } });   /* only the list: the keyboard and what is being typed stay as they are */
@@ -131,7 +133,7 @@ function vClient(here, dir) {
   const line = g === 'pending' ? tr('Approve hone ka intezaar') : g === 'band' ? (c.status === 'rejected' ? tr('Request reject ki hai') : tr('Access band hai')) : g === 'over' ? `${tr('Plan {0} ko khatam hua', dt(c.exp))}` : c.unlimited ? 'Unlimited plan' : `<b>${left(c) < 1 ? tr('Aaj aakhri din') : tr('{0} din baaki', Math.ceil(left(c)))}</b> ${tr('· {0} tak', dt(c.exp))}`;
   const sub = s => go({ p: 'client', id: c.id, s });
   page(`${head('', moreBtn)}
-    <section class="who">${face(c, true)}<h1>${esc(nameOf(c))}${pt ? '<em class="tag">PT</em>' : ''}</h1><p>${line}</p>
+    <section class="who">${face(c, true)}<h1>${esc(nameOf(c))}${pt ? '<em class="tag">PT</em>' : ''}</h1>${ownLine(c)}<p>${line}</p>
       <div class="acts">${c.phone ? `<a class="ab wa" href="${waLink(c)}" target="_blank" rel="noopener">${ic('wa')}<span>WhatsApp</span></a><a class="ab" href="tel:${esc(c.phone)}">${ic('call')}<span>Call</span></a>` : `<button class="ab" type="button" data-a="who">${ic('call')}<span>${tr('Number daalo')}</span></button>`}
         <button class="ab main" type="button" data-a="plan">${ic(g === 'pending' ? 'ok' : 'cal')}<span>${g === 'pending' ? tr('Approve') : g === 'active' ? (c.unlimited ? tr('Plan badlo') : tr('Plan badhao')) : tr('Plan do')}</span></button></div></section>
     ${J.length ? `<h2 class="sh">${tr('Abhi karna hai')}</h2><div class="jobs">${J.map((j, i) => jobCard(j, i, false)).join('')}</div>` : ''}
@@ -161,7 +163,7 @@ async function stop(c, st) { const rej = st === 'rejected'; if (!await sure(rej 
 async function wipe(c) { if (!await sure(`${tr('{0} ko delete karna hai?', nameOf(c))}`, tr('Iska saara workout, plan aur form ka data hamesha ke liye mit jayega. Sirf naam, number aur plan ka record "Delete ho gaye" me rahega.'), tr('Haan, delete karo'))) return;
   toast(tr('Delete ho raha hai…')); try { await S.delClient(c); forget(c); toast(`${tr('{0} delete ho gaya', nameOf(c))}`); draw(null); } catch (x) { toast(why(x), true); } }
 function vGone(c) {
-  page(`${head('')}<section class="who">${face(c, true)}<h1>${esc(nameOf(c))}</h1><p>${c.deletedBy === 'admin' ? tr('Aapne delete kiya') : tr('Client ne khud account delete kiya')}${c.del ? ', ' + dt(c.del) : ''}</p></section>
+  page(`${head('')}<section class="who">${face(c, true)}<h1>${esc(nameOf(c))}</h1>${ownLine(c)}<p>${c.deletedBy === 'admin' ? tr('Aapne delete kiya') : tr('Client ne khud account delete kiya')}${c.del ? ', ' + dt(c.del) : ''}</p></section>
     <p class="note">${tr('Workout aur plan ka data mit chuka hai. Sirf ye record bacha hai.')}</p>${infoList(c)}<div class="box">${row('money', tr('Paise'), tr('Is client ke payments'), 'pay')}</div>
     <button class="btn red wide" type="button" data-a="purge">${ic('bin')}${tr('Ye record bhi hatao')}</button>`,
     { pay: () => go({ p: 'client', id: c.id, s: 'pay' }), purge: async (i, b) => { if (!await sure(`${tr('{0} ka record hamesha ke liye hatana hai?', nameOf(c))}`, tr('Naam, number aur plan ka record bhi mit jayega. Ye wapas nahi aayega.'), tr('Haan, hatao'))) return; busy(b, async () => { try { await S.purge(c); toast(tr('Record hata diya')); leave(); } catch (x) { toast(why(x), true); } }); } });
@@ -176,7 +178,7 @@ const PLANS = [[30, '30 din'], [90, '90 din'], [180, '180 din'], [365, '1 saal']
 export function planSheet(c) {
   const g = group(c), pend = g === 'pending', more = g === 'active' && !c.unlimited, resume = g === 'band' && c.status === 'revoked' && (c.unlimited || (c.exp && c.exp > now())), L = D.pay.find(p => p.uid === c.id);
   const pid = S.payId(), st = { days: null, pt: isPT(c) || hasReq(c), mode: L ? L.mode : 'upi' }, pt0 = isPT(c);
-  const s = sheet(`<h2>${pend ? tr('Approve karo') : more ? tr('Plan badhao') : tr('Naya plan do')}</h2><p class="mute">${esc(nameOf(c))}${more ? `${tr(', abhi {0} tak', dt(c.exp))}` : c.phone && pend ? ' · ' + esc(fmtPh(c.phone)) : ''}</p>
+  const s = sheet(`<h2>${pend ? tr('Approve karo') : more ? tr('Plan badhao') : tr('Naya plan do')}</h2><p class="mute">${esc(nameOf(c))}${ownName(c) ? ` (${esc(ownName(c))})` : ''}${more ? `${tr(', abhi {0} tak', dt(c.exp))}` : c.phone && pend ? ' · ' + esc(fmtPh(c.phone)) : ''}</p>
     ${resume ? `<button class="btn alt wide" type="button" data-resume style="margin-top:14px">${ic('undo')}${tr('Pehle wala plan wapas chalu karo ({0})', c.unlimited ? 'Unlimited' : tr('{0} din', Math.ceil(left(c))))}</button><p class="or">${tr('ya naya plan')}</p>` : ''}
     <p class="l">${more ? tr('Kitne din aur') : tr('Kitne din')}</p><div class="chips" id="pD">${PLANS.filter(p => !(more && p[0] === 'unl')).map(([v, t]) => `<button type="button" data-d="${v}" aria-pressed="false">${more ? '+' : ''}${tr(t)}</button>`).join('')}<label class="own"><input id="pO" type="number" inputmode="numeric" min="1" max="3650" placeholder="${tr('Apne')}" aria-label="${tr('Apne din likho')}"><span>${tr('din')}</span></label></div>
     <p class="until" id="pU" aria-live="polite">&nbsp;</p>
@@ -226,7 +228,7 @@ const pages = {
 /* ================= Paise ================= */
 let mon = null;
 const pd = x => new Date(x + 'T00:00:00'), MODE = { upi: 'UPI', cash: 'Cash' }, mk = d => ymdA(d).slice(0, 7), payWho = p => { const c = S.byId(p.uid); return c ? nameOf(c) : p.name || 'Client'; };
-const payRow = (p, who) => `<button class="row py" type="button" data-a="pay" data-i="${esc(p.id)}"><span class="day"><b>${pd(p.date).getDate()}</b><small>${pd(p.date).toLocaleDateString('en-IN', { month: 'short' })}</small></span><span class="sp"><b>${esc(who ? payWho(p) : planTxt(p.note) || 'Payment')}</b><small>${[MODE[p.mode] || 'UPI', who ? esc(planTxt(p.note)) : pd(p.date).getFullYear()].filter(Boolean).join(' · ')}</small></span><span class="side">${rs(p.amount)}</span></button>`;
+const payRow = (p, who) => `<button class="row py" type="button" data-a="pay" data-i="${esc(p.id)}"><span class="day"><b>${pd(p.date).getDate()}</b><small>${pd(p.date).toLocaleDateString('en-IN', { month: 'short' })}</small></span><span class="sp"><b>${esc(who ? payWho(p) : planTxt(p.note) || 'Payment')}</b>${who && S.byId(p.uid) ? ownLine(S.byId(p.uid)) : ''}<small>${[MODE[p.mode] || 'UPI', who ? esc(planTxt(p.note)) : pd(p.date).getFullYear()].filter(Boolean).join(' · ')}</small></span><span class="side">${rs(p.amount)}</span></button>`;
 function vMoney() {
   const t = new Date(), nowM = new Date(t.getFullYear(), t.getMonth(), 1); if (!mon || mon > nowM) mon = nowM;
   const sum = k => D.pay.filter(p => p.date.startsWith(k)).reduce((a, p) => a + (+p.amount || 0), 0), key = mk(mon), L = D.pay.filter(p => p.date.startsWith(key)), tot = sum(key), upi = L.filter(p => p.mode !== 'cash').reduce((a, p) => a + (+p.amount || 0), 0);
@@ -250,10 +252,10 @@ export function paySheet(p, c0) {
     <p class="err" role="alert"></p><button class="btn wide" type="button" data-ok>${tr('Save karo')}</button>${edit ? '<button class="lk red-t" type="button" data-del>' + tr('Ye payment hatao') + '</button>' : ''}`, { dirty: () => $('yA').value !== String(v0.amount) || $('yN').value !== (v0.note || '') || $('yD').value !== v0.date || mode !== (v0.mode === 'cash' ? 'cash' : 'upi') });
   const m = s.m, e = t => { m.querySelector('.err').textContent = t; };
   const paint = () => { const L = who && D.pay.find(x => x.uid === who.id && x.id !== id);
-    $('yW').innerHTML = who ? `<div class="pick on">${face(who)}<span class="sp"><b>${esc(nameOf(who))}</b></span>${c0 || edit ? '' : '<button class="pill" type="button" data-chg>' + tr('Badlo') + '</button>'}</div>` : `<label class="find">${ic('search')}<input id="yS" type="search" placeholder="${tr('Kis client ne diye?')}" autocomplete="off" aria-label="${tr('Client dhoondo')}"></label><div id="yP"></div>`;
+    $('yW').innerHTML = who ? `<div class="pick on">${face(who)}<span class="sp"><b>${esc(nameOf(who))}</b>${ownLine(who)}</span>${c0 || edit ? '' : '<button class="pill" type="button" data-chg>' + tr('Badlo') + '</button>'}</div>` : `<label class="find">${ic('search')}<input id="yS" type="search" placeholder="${tr('Kis client ne diye?')}" autocomplete="off" aria-label="${tr('Client dhoondo')}"></label><div id="yP"></div>`;
     $('yQ').innerHTML = !edit && who ? [...new Set([L && +L.amount, ...(isPT(who) ? Object.values(PRICE) : [])].filter(Boolean))].map(x => `<button type="button" data-q="${x}">${rs(x)}</button>`).join('') : ''; if (!who) list(''); };
-  const list = q => { const L = D.cl.filter(x => x.status !== 'deleted' && x.status !== 'pending' && (nameOf(x) + ' ' + (x.phone || '')).toLowerCase().includes(q.toLowerCase().trim())).sort((a, b) => (group(a) === 'active' ? 0 : 1) - (group(b) === 'active' ? 0 : 1) || nameOf(a).localeCompare(nameOf(b))).slice(0, 6);
-    $('yP').innerHTML = L.map(x => `<button type="button" class="pick" data-p="${esc(x.id)}">${face(x)}<span class="sp"><b>${esc(nameOf(x))}</b></span></button>`).join('') || '<p class="note">' + tr('Koi client nahi mila.') + '</p>'; };
+  const list = q => { const L = D.cl.filter(x => x.status !== 'deleted' && x.status !== 'pending' && S.finds(x, q)).sort((a, b) => (group(a) === 'active' ? 0 : 1) - (group(b) === 'active' ? 0 : 1) || nameOf(a).localeCompare(nameOf(b))).slice(0, 6);
+    $('yP').innerHTML = L.map(x => `<button type="button" class="pick" data-p="${esc(x.id)}">${face(x)}<span class="sp"><b>${esc(nameOf(x))}</b>${ownLine(x)}</span></button>`).join('') || '<p class="note">' + tr('Koi client nahi mila.') + '</p>'; };
   paint(); m.addEventListener('input', ev => { if (ev.target.id === 'yS') return list(ev.target.value); if (ev.target.id === 'yA') { const v = amtClean(ev.target.value); if (v !== ev.target.value) ev.target.value = v; } e(''); });
   m.addEventListener('click', async ev => { const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.p) { who = S.byId(b.dataset.p); paint(); $('yA').focus(); return; } if (b.hasAttribute('data-chg')) { who = null; paint(); return $('yS').focus(); } if (b.dataset.q) { $('yA').value = b.dataset.q; return e(''); }

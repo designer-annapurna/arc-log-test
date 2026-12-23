@@ -1,13 +1,13 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29967612';
-import * as S from './data.js?v=29967612';
-import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967612';
-import { tr } from './lang.js?v=29967612';
-import * as T from './plan.js?v=29967612';
-import * as F from './diet.js?v=29967612';
-import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29967612';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967612';
+import * as K from './coach.js?v=29967785';
+import * as S from './data.js?v=29967785';
+import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967785';
+import { tr } from './lang.js?v=29967785';
+import * as T from './plan.js?v=29967785';
+import * as F from './diet.js?v=29967785';
+import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, capBox, forgetDir } from './dirpage.js?v=29967785';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967785';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });
@@ -87,6 +87,8 @@ export async function putDrafts(c, { tp, cur, dp, X }) {
   const ask = () => sure(tr('Abhi wala draft badalna hai?'), tr('Jo draft aap bana rahe the wo hat jayega, app ka naya aa jayega.'), tr('Haan, badlo'));
   if (tp && (!tpEdited(c, cur) || await ask())) tpSet(c, tp.v, cur, tp.key); if (dp && (!dpEdited(c, X) || await ask())) dpSet(c, dp.v, X.cur ? X.cur.ver : 0, X.cur, dp.key);
 }
+/* the two drafts that are not sent yet, with the time they were last changed (null = nothing waits) */
+export const waiting = (c, cur, X) => { const of = (k, d) => ({ v: d.v, at: (ls.json(k) || {}).at || 0 }); return { tp: tpDirty(c, cur) ? of(tKey(c), tpDraft(c, cur)) : null, dp: dpDirty(c, X.cur) ? of(dKey(c), dpDraft(c, X)) : null }; };
 /* the week the client has now, made again by the app (new direction, or the old plan was not right). The client sees it only when it is sent */
 export async function redoWeek(c, { W, L, cur }) {
   const B = buildTrain(c, { W, L, cur, redo: true }); if (!B.f.n) { toast(tr('Client agle hafte free nahi hai'), true); return false; }
@@ -106,7 +108,7 @@ function trainPage(c, here) {
       <button class="ttl" type="button" data-a="meta"><span class="sp"><b>${esc(v.name || tr('Plan ka naam likho'))}</b><small>${range(v)}${cur && !dirty ? ` ${tr('· client ke paas hai')}` : ''}</small></span>${ic('edit')}</button>${v.note ? `<p class="note">"${esc(v.note)}"</p>` : ''}
       ${old ? `<div class="aib"><span class="sp"><b>${B && !B.f.n ? tr('Client agle hafte free nahi hai') : tr('Ab agle hafte ka plan')}</b><small>${end < toDay() ? tr('Ye khatam ho chuka hai') : tr('Ye jaldi khatam hoga')}</small></span><button class="btn gold" type="button" data-a="nx">${tr('Banao')}</button></div>` : ''}
       ${err.length ? `<div class="alarm"><i>${ic('warn')}</i><span><b>${tr('Bhejne se pehle theek karo')}</b>${err.map(esc).join('<br>')}</span></div>` : ''}
-      ${look ? madeBox({ bad: T.checkPlan(v, B.f), ask: T.askPlan(B.f, P.a, L), why: d.auto ? T.whyPlan(B.f) : [], stale: tpEdited(c, cur) && d.auto && d.auto !== B.key && B.f.n > 0 }) : ''}
+      ${look ? capBox(T.capacity(B.f, B.P, v)) + madeBox({ bad: T.checkPlan(v, B.f), ask: T.askPlan(B.f, P.a, L), why: d.auto ? T.whyPlan(B.f) : [], stale: tpEdited(c, cur) && d.auto && d.auto !== B.key && B.f.n > 0 }) : ''}
       ${F0.length ? `<div class="alarm am"><i>${ic('warn')}</i><span><b>${tr('Client ke is plan me ye theek nahi')}</b>${F0.slice(0, 5).map(esc).join('<br>')}${F0.length > 5 ? `<br>${tr('aur {0}', F0.length - 5)}` : ''}</span></div><button class="btn wide gold" type="button" data-a="redo" style="margin-bottom:12px">${ic('ai')}${tr('App se isi hafte ka naya plan banao')}</button>` : ''}
       <div class="box dys">${v.days.map((x, k) => { const bad = !x.rest && !x.items.length, dd = /^\d{4}/.test(v.start) ? new Date(plus(v.start, (k - (new Date(v.start + 'T00:00:00').getDay() + 6) % 7 + 7) % 7) + 'T00:00:00').getDate() : ''; return `<button class="row dy${x.rest ? ' rest' : ''}${bad ? ' bad' : ''}" type="button" data-a="day" data-i="${k}"><span class="day"><small>${TDOW[k]}</small><b>${dd}</b></span><span class="sp"><b>${x.rest ? 'Rest' : esc(x.name || 'Workout')}</b><small>${x.rest ? esc(x.note || '') : bad ? tr('Exercise jodo') : esc(x.items.map(i => i.name.replace(/ \(.*\)/, '')).join(', '))}</small></span>${x.rest ? '' : `<span class="side">${x.items.length}</span>`}<i class="go">${ic('next', 2.4)}</i></button>`; }).join('')}</div>
       ${has ? `<button class="btn alt wide" type="button" data-a="dir">${ic('form')}${tr('Direction badlo')}</button>` : ''}`,
@@ -205,7 +207,7 @@ function dietPage(c, here) {
   if (R.m != null) return withDiet(c, here, X => mealPage(c, X)); const has = !!(c.pt && c.pt.a);
   withDiet(c, here, (X, L) => { const cur = X.cur, dir = T.dirOf(c), B = has ? buildDiet(c, X, L, { turn: (dpDraft(c, X) || {}).turn }) : null; if (B && B.v && !cur && !c.note.skipDiet && dir.at && !dpEdited(c, X) && (dpDraft(c, X) || {}).auto !== B.key) dpSet(c, B.v, 0, cur, B.key);
     const d = dpDraft(c, X), news = cur && !dpDirty(c, cur) ? dietNews(c, X, L) : null, dirGo = () => go(at(c, 'dir')), remake = (turn, ask) => async () => { if (ask && dpEdited(c, X) && !await sure(tr('Abhi wala draft badalna hai?'), tr('Jo draft aap bana rahe the wo hat jayega, app ka naya aa jayega.'), tr('Haan, badlo'))) return; const n = ((dpDraft(c, X) || {}).turn || 0) + turn, N = buildDiet(c, X, L, { turn: n }); if (!N.v) return toast(tr('Form me weight, height ya age nahi hai.'), true); dpSet(c, N.v, cur ? cur.ver : 0, cur, N.key, n); draw(0); toast(tr('Nayi diet bana di. Dekh kar bhejo.')); }, ai = () => go(at(c, 'ai', { k: 'diet', up: 1 })), formRow = has ? `<div class="box">${row('form', tr('Client kya khata hai'), X.form ? [K.dfl('diet', X.form.f.diet), X.form.f.meals + ' meals', ...(X.form.f.avoid && !X.form.f.avoid.includes('none') ? [tr('nahi khata: {0}', K.dfl('avoid', X.form.f.avoid))] : [])].map(esc).join(' · ') : tr('Diet form abhi nahi bhara'), 'form')}</div>` : '';
-    const fresh = () => { const v = K.dpBlank(), s = has && K.dpTargets(K.nowOf(c.pt.a, L), X.form && X.form.f, dir), n = (X.form && X.form.f.meals) || 4; if (s) Object.assign(v.tg, { kcal: s.kcal, p: s.p, c: s.c, f: s.f }); v.meals = ({ 2: [0, 6], 3: [0, 2, 6], 4: [0, 2, 3, 6], 5: [0, 1, 2, 3, 6], 6: [0, 1, 2, 3, 6, 7] }[n] || [0, 2, 3, 6]).map(k => ({ name: K.DMEALS[k][0], time: K.DMEALS[k][1], note: '', opts: [{ note: '', items: [] }] })); dpSet(c, v, 0, cur); draw(1); };
+    const fresh = () => { const v = K.dpBlank(), s = has && K.dpTargets(K.nowOf(c.pt.a, L), X.form && X.form.f, dir), n = +dir.meals || (X.form && X.form.f.meals) || 4; if (s) Object.assign(v.tg, { kcal: s.kcal, p: s.p, c: s.c, f: s.f }); v.meals = ({ 2: [0, 6], 3: [0, 2, 6], 4: [0, 2, 3, 6], 5: [0, 1, 2, 3, 6], 6: [0, 1, 2, 3, 6, 7] }[n] || [0, 2, 3, 6]).map(k => ({ name: K.DMEALS[k][0], time: K.DMEALS[k][1], note: '', opts: [{ note: '', items: [] }] })); dpSet(c, v, 0, cur); draw(1); };
     const form = () => X.form ? sheet(`<h2>${tr('Client ka diet form')}</h2>${dietForm(X.form)}`) : toast(tr('Client ne abhi diet form nahi bhara')), tpl = () => tplSheet(c, X);
     if (!d) return page(`${head('Diet plan')}${c.note.skipDiet ? '<p class="note">' + tr('Aapne likha hai: is client ko diet plan nahi chahiye.') + '</p>' : ''}${empty('food', tr('Abhi koi diet nahi'), tr('Client ko app me "Aaj ka diet" dikhega aur wo har meal tick karega.'))}${formRow}${has ? `<button class="btn wide gold" type="button" data-a="${dir.at ? 'mk' : 'dir'}">${ic(dir.at ? 'ai' : 'form')}${dir.at ? tr('App se banao') : tr('Form dekho aur direction do')}</button>` : ''}<button class="btn alt wide" type="button" data-a="tpl">${ic('book')}${tr('Template se shuru karo')}</button><button class="btn alt wide" type="button" data-a="new">${ic('edit')}${tr('Khud banao')}</button><button class="lk" type="button" data-a="skip">${c.note.skipDiet ? tr('Yaad dilana wapas chalu karo') : tr('Is client ko diet nahi chahiye')}</button>`,
       { dir: dirGo, mk: remake(0), tpl, new: fresh, form, skip: async (i, b) => busy(b, async () => { try { await S.saveNote(c, { skipDiet: !c.note.skipDiet }); toast(c.note.skipDiet ? tr('Theek hai, ab yaad nahi dilaunga') : tr('Theek hai')); draw(null); } catch (x) { toast(why(x), true); } }) });

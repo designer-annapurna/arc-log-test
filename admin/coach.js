@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29967612';
+import { tr } from './lang.js?v=29967785';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -34,12 +34,31 @@ export function knownRace(r) {
 export const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 export const kmT = km => km < 1 ? `${Math.round(km * 1000)} m` : `${+(+km).toFixed(2)} km`;
 export const raceT = r => `${r.name || { race: 'Race', exam: 'Exam', self: tr('Apna target') }[r.kind]}, ${kmT(r.km)}${r.sec ? ` · ${clock(r.sec)}` : ''} · ${dt(new Date(r.date + 'T00:00:00').getTime())}`;
+/* what only a woman's plan has to know, from her own words in the form and the check-ins and from the coach's note (dir.note). The form has no question about it (owner, 23 Dec), so askPlan reminds him to ask. Never for a man: "delivery boy" is a job, and a man may write about his wife.
+   baby: 'preg', 'born' (delivery less than a year ago or no year given, breastfeeding) or ''. period: missed or irregular before 45. pelvic: urine leaks or the pelvic floor is weak.
+   cycle: her weight goes up about half a kilo with the period (water), and she needs more iron. bone: from 45 on */
+export function womanOf(a, dir) {
+  const no = { baby: '', period: false, pelvic: false, cycle: false, bone: false }; if (a.gender === 'Male') return no;
+  const age = +a.age || 30, S = [a.conditionNote, a.injuryNote, a.habitNote, dir && dir.note, ...(a.notes || [])].flatMap(t => String(t || '').split(/[.,;\n।]/)), yr = new Date().getFullYear();
+  /* the word is there and not denied right before or after it ("not pregnant", "pregnant nahi hu") */
+  const said = (s, re) => { const m = re.exec(s); return !!m && !/\b(not|no|nahi|nhi) $/i.test(s.slice(0, m.index)) && !/^\S*\s+(\S+\s+)?(nahi|nhi|nahin|नहीं)/i.test(s.slice(m.index + m[0].length)); };
+  const old = s => { const n = /(\d+(?:\.\d+)?) ?(saal|sal|years?|yrs?|साल)/i.exec(s), y = /\b(19|20)\d\d\b/.exec(s); return !!(n && +n[1] >= 1 || y && +y[0] < yr - 1); };
+  const preg = S.some(s => said(s, /pregnan(t|cy)|garbh ?(vati|se)|गर्भ/i) && !old(s) && !/ke baad|after|\bplan|\btry|chaht/i.test(s)), born = S.some(s => !old(s) && (said(s, /breast.?feed(ing)?|doodh pila/i) || said(s, /d[ei]liver(y|ed)|c.?section|postpartum|pregnancy ke baad|after pregnancy|डिलीवरी/i) && !/deliver(y|ed) ?(boy|girl|ka kaam|job|partner|karta|karti)/i.test(s)));
+  const fertile = age >= 12 && age < 50, baby = age >= 55 ? '' : preg ? 'preg' : born ? 'born' : '', period = !baby && age < 45 && S.some(s => /(periods?|mahwari|mahavari|menses|ma+sik)\b.{0,25}(band|miss|(nahi|nhi) (aa|ho)|irregular|ruk|\blate|skip|stop)|(irregular|missed|no) (periods?|menses)|(पीरियड|माहवारी).{0,20}(बंद|नहीं|अनियमित)/i.test(s) && !/irregular (nahi|nhi|not)/i.test(s));
+  return { baby, period, pelvic: S.some(s => /(peshab|pesha+b|urine|bladder).{0,25}(leak|nikal|control)|incontinence|pelvic|uter\w+ prolapse|bachh?e?dani/i.test(s) && !/leak (nahi|nhi)/i.test(s)), cycle: a.gender === 'Female' && fertile && !baby, bone: a.gender === 'Female' && age >= 45 };
+}
 /* the client today: the newest check-in weight counts, not the one in the form. startKg = the form's weight, hit = he has reached his target and has not gone far away from it again: -1 from above, 1 from below, 0 = not reached */
 export function nowOf(a0, checks) {
-  const a = known(a0), L = (checks || []).filter(x => +x.weightKg >= 20 && +x.weightKg <= 300), t = a.targetKg, s = a.weightKg, w = L.length ? +L[L.length - 1].weightKg : s; if (!L.length) return a;
+  const a = { ...known(a0), notes: (checks || []).slice(-30).flatMap(x => [x.painNote, x.feedbackNote, x.nextNote]).filter(Boolean) }, L = (checks || []).filter(x => +x.weightKg >= 20 && +x.weightKg <= 300), t = a.targetKg, s = a.weightKg, w = L.length ? +L[L.length - 1].weightKg : s; if (!L.length) return a;
   const down = s && t < s - 1.5, up = s && t > s + 1.5; return { ...a, weightKg: w, startKg: s, hit: down && w <= t + 2.5 && L.some(x => +x.weightKg <= t + .7) ? -1 : up && w >= t - 2 && L.some(x => +x.weightKg >= t - .7) ? 1 : 0 };
 }
 export const knownDiet = f => f ? { ...f, diet: pickK(DFL.diet, f.diet, ''), trainTime: pickK(DFL.trainTime, f.trainTime, 'varies'), cook: pickK(DFL.cook, f.cook, 'home'), outside: pickK(DFL.outside, f.outside, 'never'), budget: pickK(DFL.budget, f.budget, 'mid'), avoid: orNone(listK(DFL.avoid, f.avoid, 'other')), supps: orNone(listK(DFL.supps, f.supps, 'other')) } : f;
+/* the diet form with what the coach decided himself in his direction (total meals, budget, whey). No form stays no form */
+export const ownKcal = d => d && +d.kcal >= 1000 && +d.kcal <= 5000 ? Math.round(+d.kcal) : 0;
+export function dietFormOf(f, dir) {
+  f = knownDiet(f); if (!f || !dir) return f; const set = k => dir[k] && dir[k] !== 'auto', s = (f.supps || []).filter(x => x !== 'whey' && x !== 'none');
+  return { ...f, ...(set('meals') ? { meals: +dir.meals } : {}), ...(set('budget') ? { budget: dir.budget } : {}), ...(set('whey') ? { supps: dir.whey === 'yes' ? ['whey', ...s] : s.length ? s : ['none'] } : {}) };
+}
 /* the questions with an answer the app does not know */
 export const oddOf = a => [['Goal', PTL.goal, a.goals], ['Training', PTL.train, a.train], ['Level', PTL.level, a.level], ['Running level', PTL.runLevel, a.runLevel], [tr('Jagah'), PTL.setup, a.setup], ['Injury', PTL.inj, a.injuries], ['Health', PTL.cond, a.conditions], [tr('Khana'), PTL.diet, a.diet], [tr('Kaam'), PTL.job, a.job]].filter(([, map, v]) => (Array.isArray(v) ? v : v ? [v] : []).some(x => !pickK(map, x, ''))).map(x => x[0]);
 export const TLAB = Object.fromEntries(TYPES.map(([k, t]) => [k, t.split(' (')[0]]));
@@ -285,29 +304,29 @@ export const dpSum = items => items.reduce((t, x) => { const s = itCalc(x); retu
 export const dayTot = v => v.meals.reduce((t, m) => { const s = dpSum((m.opts[0] || { items: [] }).items); return { kcal: t.kcal + s.kcal, p: t.p + s.p, c: t.c + s.c, f: t.f + s.f }; }, { kcal: 0, p: 0, c: 0, f: 0 });
 /* goal and target weight say the opposite of each other: the weight stays and the coach asks the client. A goal the coach chose himself wins over the target */
 export const goalClash = (g, d) => g === 'fatloss' && d > 1.5 || g === 'gain' && d < -1.5;
-/* which way the weight should go: -1 down, 0 stay, 1 up. A reached target changes nothing by itself (owner, 23 Dec: he is told and decides). The coach's direction first, then health (nobody underweight, growing or pregnant is put on less food), then target weight and goal */
+/* which way the weight should go: -1 down, 0 stay, 1 up. A reached target changes nothing by itself (owner, 23 Dec: he is told and decides). The coach's direction first, then health (nobody underweight, growing, pregnant or without periods is put on less food), then target weight and goal */
 export function dpWay(a, dir) {
   a = known(a);
-  const w = +a.weightKg, t = +a.targetKg || w, m = a.heightCm / 100, bmi = m ? w / (m * m) : 22, g = dir && dir.goal && dir.goal !== 'auto' ? dir.goal : (a.goals && a.goals[0]) || a.goal || 'general', baby = /pregnan|garbh|breast.?feed/i.test(`${a.conditionNote || ''} ${a.injuryNote || ''} ${a.habitNote || ''}`);
+  const w = +a.weightKg, t = +a.targetKg || w, m = a.heightCm / 100, bmi = m ? w / (m * m) : 22, g = dir && dir.goal && dir.goal !== 'auto' ? dir.goal : (a.goals && a.goals[0]) || a.goal || 'general', wm = womanOf(a, dir);
   if (dir && dir.way && dir.way !== 'auto') return { down: -1, same: 0, up: 1 }[dir.way] || 0;
-  if (bmi && bmi < 18.5) return 1; if (baby || +a.age < 18 && bmi < 25) return t > w + 1 || g === 'muscle' || g === 'gain' ? 1 : 0; if (goalClash(g, t - (+a.startKg || w))) return !(dir && dir.goal === g) ? 0 : g === 'gain' ? (bmi < 30 ? 1 : 0) : bmi >= 20 ? -1 : 0; if (a.hit) return a.hit;
+  if (bmi && bmi < 18.5) return 1; if (wm.baby || wm.period && bmi < 25 && !(a.conditions || []).includes('pcos') || +a.age < 18 && bmi < 25) return t > w + 1 || g === 'muscle' || g === 'gain' ? 1 : 0; if (goalClash(g, t - (+a.startKg || w))) return !(dir && dir.goal === g) ? 0 : g === 'gain' ? (bmi < 30 ? 1 : 0) : bmi >= 20 ? -1 : 0; if (a.hit) return a.hit;
   if (t < w - 1.5) return -1; if (t > w + 1.5) return bmi >= (g === 'gain' ? 30 : 27) ? 0 : 1; if (g === 'gain') return bmi < 27 ? 1 : 0; return g === 'fatloss' && bmi >= 23 ? -1 : g === 'muscle' && bmi < 25 ? 1 : 0;
 }
 /* daily targets from the assessment: Mifflin-St Jeor BMR × activity, then less or more by the way the weight should go. Never below BMR or 1200 / 1500 kcal.
    Protein by a sensible body weight (a very heavy body does not need 2 g for each kg) and by what the diet can really give. f = the diet form, dir = the coach's direction */
 export function dpTargets(a, f, dir) {
-  a = known(a); f = knownDiet(f);
+  a = known(a); f = dietFormOf(f, dir); const own = ownKcal(dir), prot = dir && { low: .8, high: 1.2 }[dir.prot] || 1;
   const w = +a.weightKg, h = +a.heightCm, age = +a.age; if (!(w && h && age)) return null;
   const bmr = 10 * w + 6.25 * h - 5 * age + (a.gender === 'Male' ? 5 : a.gender === 'Female' ? -161 : -78), bmi = w / (h / 100) ** 2, lv = { beginner: 0, intermediate: 1, advanced: 2 }[a.level] ?? 0;
   const days = Math.min(6, dir && +dir.days > 0 ? +dir.days : +a.daysPerWeek || 0), act = Math.min(1.75, (a.job === 'active' ? 1.35 : 1.2) + Math.min(0.4, days * 0.05 * Math.min(1.4, Math.max(.5, (+a.sessionMin || 45) / 50)))), tdee = bmr * act;
   const g = dir && dir.goal && dir.goal !== 'auto' ? dir.goal : (a.goals && a.goals[0]) || a.goal || 'general', way = dpWay(a, dir), runs = g === 'stamina' || g === 'marathon';
   const by = way < 0 ? (runs || g === 'muscle' ? -.12 : bmi >= 30 ? -.22 : bmi >= 25 ? -.2 : -.15) : way > 0 ? (g === 'gain' ? (bmi >= 25 ? .08 : bmi < 20 ? .2 : .15) : bmi >= 25 ? .05 : [.15, .1, .07][lv]) : runs ? .05 : 0;
-  const floor = Math.ceil(Math.max(bmr, a.gender === 'Male' ? 1500 : 1200) / 10) * 10, kcal = Math.max(floor, Math.round(tdee * (1 + by) / 10) * 10);
+  const floor = Math.ceil(Math.max(bmr, a.gender === 'Male' ? 1500 : 1200) / 10) * 10, kcal = own || Math.max(floor, Math.round(tdee * (1 + by) / 10) * 10);
   const type = (f && f.diet) || a.diet || 'veg', whey = !!(f && (f.supps || []).includes('whey')), plant = type === 'veg' || type === 'vegan', kidney = /kidney|gurd|creatinine|dialysis/i.test(`${a.conditionNote || ''} ${a.injuryNote || ''}`);
   const ref = Math.min(w, Math.max(+a.targetKg || w, w * .75) + 10, 27 * (h / 100) ** 2), pk = kidney ? .8 : way || g === 'muscle' || g === 'fatloss' ? (plant && !whey ? 1.6 : plant ? 1.7 : 1.8) : plant && !whey ? 1.4 : 1.6;
-  const share = plant && !whey ? (type === 'vegan' ? .2 : .22) : type === 'egg' && !whey || f && f.budget === 'low' ? .26 : .32, p = Math.round(Math.min(pk * ref, kcal * share / 4)), fp = plant || type === 'egg' ? .28 : .25, ff = Math.round(kcal * fp / 9), c = Math.max(0, Math.round((kcal - p * 4 - ff * 9) / 4));
+  const share = plant && !whey ? (type === 'vegan' ? .2 : .22) : type === 'egg' && !whey || f && f.budget === 'low' ? .26 : .32, p = Math.round(Math.min(pk * ref * (kidney ? Math.min(1, prot) : prot), kidney ? Infinity : 2.2 * ref, kcal * share * Math.max(1, prot) / 4)), fp = plant || type === 'egg' ? .28 : .25, ff = Math.round(kcal * fp / 9), c = Math.max(0, Math.round((kcal - p * 4 - ff * 9) / 4));
   const real = Math.round((kcal / tdee - 1) * 100);
-  return { kcal, p, c, f: ff, floor, fp, way, why: tr('Body ko roz lagbhag {0} kcal chahiye (BMR {1} × {2}). Weight {3} hai, isliye {4}. Protein {5} g.', Math.round(tdee), Math.round(bmr), act.toFixed(2), way < 0 ? tr('kam karna') : way > 0 ? tr('badhana') : tr('barabar rakhna'), real ? `${real > 0 ? '+' : '−'}${Math.abs(real)}%` : tr('utni hi'), p) };
+  return { kcal, p, c, f: ff, floor, fp, way, why: own ? tr('Body ko roz lagbhag {0} kcal chahiye. Aapne {1} kcal chuna hai. Protein {2} g.', Math.round(tdee), own, p) : tr('Body ko roz lagbhag {0} kcal chahiye (BMR {1} × {2}). Weight {3} hai, isliye {4}. Protein {5} g.', Math.round(tdee), Math.round(bmr), act.toFixed(2), way < 0 ? tr('kam karna') : way > 0 ? tr('badhana') : tr('barabar rakhna'), real ? `${real > 0 ? '+' : '−'}${Math.abs(real)}%` : tr('utni hi'), p) };
 }
 /* v101: a sabzi / curry / dal is eaten with roti, rice or something like it, so an option with one needs one of those too */
 export const DP_SIDE = /sabzi|sabji|bhaji|bhurji|curry|kadhi|\bdal\b|rajma|chole|sambar|palak paneer|korma|masala$/i;

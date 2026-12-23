@@ -1,10 +1,10 @@
 {
-  "build": 29967612,
-  "made": "24 Dec 01:42 IST",
-  "client": "v168",
-  "clientCommit": "9f93190",
-  "admin": "v211",
-  "adminCommit": "ef06fe7",
+  "build": 29967785,
+  "made": "24 Dec 04:35 IST",
+  "client": "v169",
+  "clientCommit": "b22bf50",
+  "admin": "v212",
+  "adminCommit": "3b51a61",
   "database": "arc-log-test",
-  "note": "Progress me weekly muscle map, ek jaise Start button, PT message me neeche scroll wala button, bada progress ring, text select nahi hota, PT form me gender aur height theek"
+  "note": "v168 + v169: muscle map (running bhi), Start button, PT message, ring, PT form, logout, bedtime pm. Admin v212: client ka apna naam, capacity, diet options, gender ke hisaab se plan"
 }

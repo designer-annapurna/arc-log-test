@@ -2,8 +2,8 @@
    Reads: access, admin_notes, pt, payments, config on every start (kept on the phone for a fast start), the rest when a page needs it.
    Writes: same documents and fields as before, the client app reads them. Only the admin account may write: the Firestore rules decide that,
    not this file (so no email address stands in this public code). Every write is one batch (all of it or nothing) and gives up after 15 s with a clear message. */
-import * as K from './coach.js?v=29967612';
-import { tr } from './lang.js?v=29967612';
+import * as K from './coach.js?v=29967785';
+import { tr } from './lang.js?v=29967785';
 const { DAY, now, ymdA, ymdT, itCalc, tpEx, tpRun, tpClone, dpClone, fixA } = K;
 const V = '13.5.1', FB = `https://www.gstatic.com/firebasejs/${V}/`;
 const { initializeApp } = await import(FB + 'firebase-app.js');
@@ -46,6 +46,11 @@ export async function isAdmin() { try { await docsOf(query(col('access_log'), li
 export const left = c => c.unlimited ? Infinity : c.exp ? (c.exp - now()) / DAY : -Infinity;
 export const group = c => c.status === 'deleted' ? 'deleted' : c.status === 'pending' ? 'pending' : c.status === 'active' ? (left(c) > 0 ? 'active' : 'over') : 'band';
 export const nameOf = c => c.an || c.name || (c.email || '').split('@')[0] || tr('Naam nahi');
+/* the name the client filled in, when the coach calls them something else; '' when both are the same */
+const plain = n => String(n || '').replace(/\s+/g, ' ').trim();
+export const ownName = c => { const n = plain(c.name); return n && n.toLowerCase() !== plain(nameOf(c)).toLowerCase() ? n : ''; };
+/* search over both names, email and number: every word has to be found, in any order */
+export const finds = (c, q) => { const hay = [nameOf(c), plain(c.name), c.email, c.phone, fmtPh(c.phone)].join(' ').toLowerCase(); return String(q || '').toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w.replace(/^0(?=\d{10}$)/, ''))); };
 export const hasReq = c => !c.isPTClient && !!(c.pt && c.pt.requestAt) && c.pt.requestAt > (tsMs(c.ptAt) || 0);   /* a request older than the last PT on / off is done */
 export const isPT = c => !!c.isPTClient && c.status !== 'deleted';
 const client = (x, note, pt) => ({ ...x, exp: tsMs(x.expiresAt), req: tsMs(x.requestedAt), upd: tsMs(x.updatedAt), del: tsMs(x.deletedAt), ok: tsMs(x.approvedAt), from: tsMs(x.planFrom) || tsMs(x.approvedAt),
