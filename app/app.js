@@ -2118,10 +2118,11 @@ function cnSheet() {
 function welcomeSheet() {
   const W = welOf(); if (!W) return;
   const { m } = modal(`<div class="wel">${coachAv('big')}<p class="h" style="margin:10px 0 2px">${L('Abhinav ka message', 'A message from Abhinav')}</p><p class="small mute" style="margin:0 0 12px">${L('Aapke coach', 'Your coach')}${W.at && !W.def ? ' · ' + accDate(W.at) : ''}</p>
-    <div class="wel-box"><p class="wel-tx" data-noi18n tabindex="0">${esc(W.text)}</p><span class="wel-more" hidden>${L('Neeche scroll karo', 'Scroll down')} <span class="wel-arr" aria-hidden="true">↓</span></span></div>
+    <div class="wel-box"><p class="wel-tx" data-noi18n tabindex="0">${esc(W.text)}</p><span class="wel-more" hidden><button class="wel-dn" type="button">${L('Neeche scroll karo', 'Scroll down')} <span class="wel-arr" aria-hidden="true">↓</span></button></span></div>
     <button class="btn wide" data-a="ok" type="button">${L('Chalo shuru karein 💪', "Let's start 💪")}</button></div>`, (e, close) => { if (e.target.closest('[data-a=ok]')) close(); });
-  /* v107: a long message scrolls inside its box; the hint shows until the end is reached */
+  /* v107: a long message scrolls inside its box; the hint shows until the end is reached; a tap on it goes to the end */
   const tx = m.querySelector('.wel-tx'), hint = m.querySelector('.wel-more'), upd = () => { hint.hidden = tx.scrollHeight - tx.scrollTop - tx.clientHeight < 8; };
+  hint.querySelector('.wel-dn').onclick = () => { tx.focus({ preventScroll: true }); tx.scrollTo({ top: tx.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   tx.addEventListener('scroll', upd, { passive: true }); requestAnimationFrame(upd); setTimeout(upd, 400);
 }
 /* the welcome message pops up once when it arrives (and again only if the coach changes it) */
