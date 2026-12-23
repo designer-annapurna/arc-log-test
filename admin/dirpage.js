@@ -1,14 +1,14 @@
 /* Arc Admin: the coach's direction and the plans the app makes by itself.
    dirPage: the client's form, read by the app and next to every question, then the coach's own short form (everything starts on Auto), then "make the plan".
    buildTrain / buildDiet: drafts from the forms, the direction and the check-ins. madeBox: why the plan is like this and what to look at. */
-import * as K from './coach.js?v=29966892';
-import * as S from './data.js?v=29966892';
-import * as T from './plan.js?v=29966892';
-import * as F from './diet.js?v=29966892';
-import { $, ic, go, sheet, toast, busy } from './ui.js?v=29966892';
-import { tr } from './lang.js?v=29966892';
-import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29966892';
-import { withData, noForm, putDrafts, dietForm, asmtForm } from './coachpages.js?v=29966892';
+import * as K from './coach.js?v=29966900';
+import * as S from './data.js?v=29966900';
+import * as T from './plan.js?v=29966900';
+import * as F from './diet.js?v=29966900';
+import { $, ic, R, go, sheet, toast, busy } from './ui.js?v=29966900';
+import { tr } from './lang.js?v=29966900';
+import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29966900';
+import { withData, noForm, putDrafts, dietForm, asmtForm } from './coachpages.js?v=29966900';
 const { ls, why } = S, { esc, k1, PTL, DAY } = K, JP = o => JSON.parse(JSON.stringify(o)), ymdMs = s => new Date(s + 'T00:00:00').getTime();
 
 /* ---------- drafts ---------- */
@@ -66,6 +66,7 @@ function show(c, ctx) {
 const fullForm = (c, X) => sheet(`<h2>${tr('Client ka form')}</h2><h2 class="sh">Assessment</h2>${asmtForm(c)}<h2 class="sh">Diet form</h2>${X.form ? dietForm(X.form) : `<p class="note">${tr('Abhi nahi bhara.')}</p>`}`, { cls: 'tall' });
 async function make(c, ctx, d) {
   const dir = { ...JP(d), note: d.note.trim().slice(0, 500), at: K.now() }; try { await S.saveNote(c, { dir }); } catch (x) { toast(why(x), true); return; } forgetDir(c);
+  if (R.id !== c.id || R.s !== 'dir') return;   /* he went to another page while it was saving (slow net): nothing may open over that one. The plan pages make the drafts themselves */
   const due = planDue(ctx.cur, ctx.L), tp = due ? buildTrain(c, ctx) : null, X = ctx.X, dp = !c.note.skipDiet && (!X.cur || dirDiet(ctx, dir)) ? buildDiet(c, X, ctx.L) : null, put = tp && tp.f.n > 0 ? tp : null; await putDrafts(c, { tp: put, cur: ctx.cur, dp: dp && dp.v ? dp : null, X }); ready(c, put, dp && dp.v ? dp : null, ctx, tp);
 }
 /* a new direction changes the diet that runs only when it has to do with food */
