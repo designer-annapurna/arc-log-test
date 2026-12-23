@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29967340';
+import { tr } from './lang.js?v=29967457';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -23,8 +23,17 @@ const pickK = (map, v, d) => typeof v === 'string' && v in map ? v : d, listK = 
 export function known(a0) {
   const a = fixA(a0), weightKg = numK(a.weightKg, 20, 300, 0), goals = listK(PTL.goal, a.goals && a.goals.length ? a.goals : [a.goal], '');
   return { ...a, train: pickK(PTL.train, a.train, ''), level: pickK(PTL.level, a.level, 'beginner'), runLevel: pickK(PTL.runLevel, a.runLevel, undefined), setup: pickK(PTL.setup, a.setup, 'gym'), job: pickK(PTL.job, a.job, 'desk'), diet: pickK(PTL.diet, a.diet, 'veg'), goals: goals.length ? goals : ['general'], goal: '',
-    injuries: orNone(listK(PTL.inj, a.injuries, 'other')), conditions: orNone(listK(PTL.cond, a.conditions, 'other')), age: numK(a.age, 8, 100, 0), weightKg, targetKg: numK(a.targetKg, 20, 300, weightKg), heightCm: numK(a.heightCm, 90, 250, 0), daysPerWeek: numK(a.daysPerWeek, 1, 7, 3), sessionMin: numK(a.sessionMin, 10, 240, 45), sleepHrs: numK(a.sleepHrs, 1, 24, 0), offDays: [...new Set((Array.isArray(a.offDays) ? a.offDays : []).filter(k => Number.isInteger(k) && k >= 0 && k < 7))].slice(0, 6).sort() };
+    injuries: orNone(listK(PTL.inj, a.injuries, 'other')), conditions: orNone(listK(PTL.cond, a.conditions, 'other')), age: numK(a.age, 8, 100, 0), weightKg, targetKg: numK(a.targetKg, 20, 300, weightKg), heightCm: numK(a.heightCm, 90, 250, 0), daysPerWeek: numK(a.daysPerWeek, 1, 7, 3), sessionMin: numK(a.sessionMin, 10, 240, 45), sleepHrs: numK(a.sleepHrs, 1, 24, 0), offDays: [...new Set((Array.isArray(a.offDays) ? a.offDays : []).filter(k => Number.isInteger(k) && k >= 0 && k < 7))].slice(0, 6).sort(), race: knownRace(a.race) };
 }
+/* a race, an exam run or his own running target: { kind, name, km, sec (target time, 0 = just finish), now (his time today, 0 = not given), date }. Anything without a distance or a real date is no target */
+export function knownRace(r) {
+  if (!r || typeof r !== 'object') return null; const km = numK(r.km, .1, 100, 0), d = /^20\d\d-\d\d-\d\d$/.test(r.date) ? new Date(r.date + 'T00:00:00') : null; if (!km || !d || ymdA(d) !== r.date) return null;
+  const sec = v => +v / km >= 120 && +v / km <= 1500 ? Math.round(+v) : 0; return { kind: ['race', 'exam', 'self'].includes(r.kind) ? r.kind : 'self', name: String(typeof r.name === 'string' ? r.name : '').trim().slice(0, 40), km: Math.round(km * 100) / 100, sec: sec(r.sec), now: sec(r.now), date: r.date };
+}
+/* seconds → 24:00 or 1:52:30 */
+export const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+export const kmT = km => km < 1 ? `${Math.round(km * 1000)} m` : `${+(+km).toFixed(2)} km`;
+export const raceT = r => `${r.name || { race: 'Race', exam: 'Exam', self: tr('Apna target') }[r.kind]}, ${kmT(r.km)}${r.sec ? ` · ${clock(r.sec)}` : ''} · ${dt(new Date(r.date + 'T00:00:00').getTime())}`;
 /* the client today: the newest check-in weight counts, not the one in the form. startKg = the form's weight, hit = he has reached his target and has not gone far away from it again: -1 from above, 1 from below, 0 = not reached */
 export function nowOf(a0, checks) {
   const a = known(a0), L = (checks || []).filter(x => +x.weightKg >= 20 && +x.weightKg <= 300), t = a.targetKg, s = a.weightKg, w = L.length ? +L[L.length - 1].weightKg : s; if (!L.length) return a;
@@ -123,7 +132,7 @@ export function profileText(c, a, P) {
 - Goals (client's priority order): ${goalsOf(a).join(', ')}
 - Training level: ${lvlOf(a)}
 - Availability: ${a.daysPerWeek} days per week, ${a.sessionMin} minutes per session${known(a).offDays.length ? `, never on ${known(a).offDays.map(k => TDOW[k]).join(', ')}` : ''}
-- Equipment / setup: ${PTL.setup[a.setup] || a.setup}
+${known(a).race ? `- Running target: ${raceT(known(a).race)}\n` : ''}- Equipment / setup: ${PTL.setup[a.setup] || a.setup}
 - Injuries / pain: ${inj}${a.injuryNote ? `\n  Client's note: "${a.injuryNote}"` : ''}
 - Medical conditions: ${cond}${a.conditionNote ? `\n  Client's note: "${a.conditionNote}"` : ''}
 - Diet: ${PTL.diet[a.diet] || a.diet} | Sleep: ${a.sleepHrs} hours/night | Job: ${PTL.job[a.job] || a.job}
@@ -138,7 +147,9 @@ export const tpBlank = () => ({ name: '', start: nextMon(), weeks: 1, note: '', 
 export const tpClone = p => JSON.parse(JSON.stringify({ name: p.name || '', start: p.start || nextMon(), weeks: +p.weeks || 1, note: p.note || '', days: TDOW.map((_, k) => { const d = (p.days || [])[k] || {}; return { rest: !!d.rest || !(d.items || []).length && d.rest !== false, name: d.name || '', note: d.note || '', items: (d.items || []).map(x => ({ ...x })) }; }) }));
 /* a hidden repeat (client app v155: Barbell Row) → the exercise that stays */
 const stay = id => (LIBS.raw.find(e => e.id === id) || {}).to || id, stayN = n => { const k = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''), e = LIBS.raw.find(r => r.to && r.hidden && k(r.name) === k(n)); return e ? rows().find(r => r.id === e.to && r.status !== 'deleted') || null : null; };
-export const tpEx = x => { const L = rows(), nm = String(x.name || '').toLowerCase(); return (x.ex && L.find(r => r.id === stay(x.ex) && r.status !== 'deleted')) || (nm && L.find(r => r.status !== 'deleted' && r.name.toLowerCase() === nm)) || stayN(x.name); };
+/* the name an exercise had before it was renamed (imgName) → the exercise; asked only when no shown name fits */
+const oldN = n => { const k = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''), w = k(n); return w && rows().find(r => r.status !== 'deleted' && k(r.imgName) === w) || null; };
+export const tpEx = x => { const L = rows(), nm = String(x.name || '').toLowerCase(); return (x.ex && L.find(r => r.id === stay(x.ex) && r.status !== 'deleted')) || (nm && L.find(r => r.status !== 'deleted' && r.name.toLowerCase() === nm)) || stayN(x.name) || oldN(x.name); };
 export const tpRun = x => (x.k || (tpEx(x) || {}).k) === 'kt';
 /* a run's distance and pace. km and pace alone = exactly that. kmMin / paceMax = the other end of a range (pace: the slower end). lim = what has no other end is a maximum: not further, not faster */
 const kmLine = x => !x.km ? '' : x.kmMin && +x.kmMin < +x.km ? `${x.kmMin}–${x.km} km` : x.lim && !x.kmMin ? tr('{0} km tak', x.km) : `${x.km} km`;
@@ -149,7 +160,7 @@ export const tpLine = x => tpRun(x) ? [(+x.sets > 1 ? x.sets + ' × ' : '') + km
 export function tpMatch(n) {
   const k = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''), w = k(n); if (!w) return null;
   const pool = rows().filter(r => r.status !== 'deleted'), nb = x => k(String(x).replace(/\(.*?\)/g, ''));
-  return pool.find(r => k(r.name) === w) || stayN(n) || pool.find(r => nb(r.name) === nb(n) && !/\(/.test(r.name)) || pool.find(r => nb(r.name) === nb(n))
+  return pool.find(r => k(r.name) === w) || stayN(n) || oldN(n) || pool.find(r => nb(r.name) === nb(n) && !/\(/.test(r.name)) || pool.find(r => nb(r.name) === nb(n))
     || (c => c.length === 1 ? c[0] : null)(pool.filter(r => k(r.name).includes(w) || w.includes(k(r.name)) && k(r.name).length > 5));
 }
 export function tpCheck(v) {

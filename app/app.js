@@ -352,6 +352,8 @@ const ROW_BACK = false;   /* v155: true = undo the Barbell Row merge */
 { const by = n => LIB.find(e => e.name === n);
   const lh = by('Cable Fly (Low to High)'); if (lh) lh.hidden = true;
   const hl = by('Cable Fly (High to Low)'); if (hl) { hl.imgName = hl.name; hl.name = 'Decline Cable Fly'; }
+  /* the mid one of the three cable flies; the photo, video and steps still come from the old name */
+  const cc = by('Cable Crossover'); if (cc) { cc.imgName = cc.name; cc.name = 'Cable Crossover (Mid Fly)'; }
   /* v77: dips named by the bars they use; the photo and steps still come from the old name */
   const cd = by('Chest Dip'); if (cd) { cd.imgName = cd.name; cd.name = 'Chest Parallel Bar Dip'; }
   /* v90: variants side by side, so the old ones say what they use */
@@ -1484,6 +1486,8 @@ const PTO = { /* answers are always English (questions follow the app language) 
   alcohol: [['none', 'No'], ['some', 'Sometimes', '1-2 times a month'], ['weekly', 'Weekly', '1-2 times a week'], ['often', 'Often', '3+ times a week']],
   tobacco: [['none', 'No'], ['some', 'Sometimes'], ['daily', 'Daily']],
   job: [['desk', 'Desk job (mostly sitting)'], ['active', 'Active job (on your feet)']],
+  race: [['none', 'No'], ['race', 'Race'], ['exam', 'Exam / recruitment'], ['self', 'My own target']],
+  raceKm: [['k0.8', '800 m'], ['k1.6', '1.6 km'], ['k2.4', '2.4 km'], ['k5', '5 km'], ['k10', '10 km'], ['k21.1', '21.1 km'], ['k42.2', '42.2 km'], ['o', 'Other']],
   mins: [20, 30, 45, 60, 75, 90, 120],
   energy: [[1, 'Very low'], [2, 'Low'], [3, 'OK'], [4, 'Good'], [5, 'Full charge']],
   /* diet form (v96) */
@@ -1497,6 +1501,15 @@ const PTO = { /* answers are always English (questions follow the app language) 
   fb: [['easy', 'Too easy', 'Could do a lot more'], ['right', 'Just right', 'Hard but doable'], ['hard', 'Too hard', 'Could not finish'], ['confusing', 'Confusing exercise', 'Did not understand an exercise']]
 };
 const ptLab = (k, v) => { const o = (PTO[k] || []).find(x => x[0] === v); return o ? o[1] : ''; };
+/* v166, a race, an exam run or an own target in the form: { kind, name, km, sec, now, date }. In the draft it is flat (rc…), so a half filled one is kept like every other field */
+const rcKmOf = v => v.rcD === 'o' ? ptNum(v.rcKm) : v.rcD ? +String(v.rcD).slice(1) : NaN;
+const rcHms = s => { s = +s || 0; return s ? [Math.floor(s / 3600) || '', Math.floor(s % 3600 / 60), s % 60] : ['', '', '']; };
+const rcSec = (h, m, s) => { const n = x => String(x ?? '').trim() === '' ? 0 : ptNum(x), A = [n(h), n(m), n(s)]; return A.every(x => Number.isInteger(x) && x >= 0) && A[2] < 60 && A[1] < (A[0] ? 60 : 600) ? A[0] * 3600 + A[1] * 60 + A[2] : NaN; };
+const rcFlat = r => { const k = r && r.km > 0 ? 'k' + r.km : '', on = PTO.raceKm.some(x => x[0] === k), t = rcHms(r && r.sec), n = rcHms(r && r.now); return { rc: r && ptLab('race', r.kind) ? r.kind : 'none', rcName: (r && r.name) || '', rcD: !k ? '' : on ? k : 'o', rcKm: k && !on ? r.km : '', rcH: t[0], rcM: t[1], rcS: t[2], rcNH: n[0], rcNM: n[1], rcNS: n[2], rcDate: (r && r.date) || '' }; };
+const rcClock = s => { const [h, m, x] = rcHms(s); return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+const rcKmT = km => km < 1 ? Math.round(km * 1000) + ' m' : `${+(+km).toFixed(2)} km`;
+const rcTag = r => `${r.name || ptLab('race', r.kind)} · ${rcKmT(r.km)}${r.sec ? L(` · ${rcClock(r.sec)} me`, ` in ${rcClock(r.sec)}`) : ''} · ${accDate(new Date(r.date + 'T00:00:00').getTime())}`;
+const rcPace = v => { const km = rcKmOf(v), s = rcSec(v.rcH, v.rcM, v.rcS); return km > 0 && s / km >= 120 && s / km <= 1500 ? L(`Matlab ${rcClock(Math.round(s / km))} har km${km <= 12 ? `, 400 m ${Math.round(s / km * .4)} sec me` : ''}.`, `That is ${rcClock(Math.round(s / km))} per km${km <= 12 ? `, 400 m in ${Math.round(s / km * .4)} sec` : ''}.`) : ''; };
 const ftIn = cm => { const t = Math.round(cm / 2.54); return [Math.floor(t / 12), t % 12]; };
 const ptH = cm => cm ? `${Math.round(cm)} cm (${ftIn(cm)[0]}'${ftIn(cm)[1]}")` : '—';
 const ptNum = v => { const s = String(v ?? '').trim().replace(',', '.'); return s === '' ? NaN : +s; };
@@ -1511,7 +1524,7 @@ function ptDraft(kind) {
   let v;
   if (kind === 'form') { const a = (PT && PT.doc && PT.doc.a) || {}, p = S.profile || {};
     v = { name: a.name || p.name || '', age: a.age || p.age || '', gender: a.gender || p.gender || '', hUnit: a.hUnit || 'cm', heightCm: a.heightCm || '', ft: a.heightCm ? ftIn(a.heightCm)[0] : '', inch: a.heightCm ? ftIn(a.heightCm)[1] : '',
-      weightKg: a.weightKg || '', targetKg: a.targetKg || '', train: a.train || '', goals: a.goals || (a.goal ? [a.goal] : []), level: a.train === 'run' && !a.runLevel ? '' : a.level || '', runLevel: a.runLevel || (a.train === 'run' ? a.level || '' : ''), daysPerWeek: a.daysPerWeek || (+S.settings.goal || 0), offDays: Array.isArray(a.offDays) ? a.offDays : [], sessionMin: a.sessionMin || 0, setup: a.setup || '',
+      weightKg: a.weightKg || '', targetKg: a.targetKg || '', train: a.train || '', goals: a.goals || (a.goal ? [a.goal] : []), level: a.train === 'run' && !a.runLevel ? '' : a.level || '', runLevel: a.runLevel || (a.train === 'run' ? a.level || '' : ''), daysPerWeek: a.daysPerWeek || (+S.settings.goal || 0), offDays: Array.isArray(a.offDays) ? a.offDays : [], sessionMin: a.sessionMin || 0, setup: a.setup || '', ...rcFlat(a.race),
       injuries: a.injuries || [], injuryNote: a.injuryNote || '', conditions: a.conditions || [], conditionNote: a.conditionNote || '', diet: a.diet || '', sleepHrs: a.sleepHrs || '', job: a.job || '', smoke: a.smoke || '', alcohol: a.alcohol || '', tobacco: a.tobacco || '', habitNote: a.habitNote || '' }; }
   else if (kind === 'diet') { const f = (PT && PT.dietForm && PT.dietForm.f) || {}, a = (PT && PT.doc && PT.doc.a) || {};
     v = { diet: f.diet || a.diet || '', meals: f.meals || 0, dayFood: f.dayFood || '', likes: f.likes || '', avoid: f.avoid || [], avoidNote: f.avoidNote || '', wake: f.wake || '', sleep: f.sleep || '', trainTime: f.trainTime || '',
@@ -2276,7 +2289,7 @@ function ptFormCard(a, ro) {
       <div><small>Weight</small><b>${kg1(a.weightKg)}<i>kg</i></b><span>→ ${kg1(a.targetKg)} kg${d ? ` (${d > 0 ? '+' : ''}${d})` : ''}</span></div>
       <div><small>Height</small><b>${a.heightCm ? Math.round(a.heightCm) : '—'}<i>cm</i></b><span>${a.heightCm ? `${ftIn(a.heightCm)[0]}'${ftIn(a.heightCm)[1]}"` : ''}</span></div>
       <div><small>Schedule</small><b>${a.daysPerWeek}<i>× ${a.sessionMin}m</i></b><span>${L('din / hafta', 'days / week')}</span></div></div>
-    <div class="pf-tags">${(a.goals || [a.goal]).map(x => tag(ptLab('goal', x), true)).join('')}</div><div class="pf-tags pf-more">${a.train ? tag(ptLab('train', a.train)) : ''}${a.level && a.train !== 'run' ? tag((a.train === 'both' ? 'Gym: ' : '') + ptLab('level', a.level)) : ''}${a.runLevel || a.train === 'run' ? tag((a.train === 'both' ? 'Running: ' : '') + ptLab('runLevel', a.runLevel || a.level)) : ''}${tag(ptLab('setup', a.setup))}</div>
+    <div class="pf-tags">${(a.goals || [a.goal]).map(x => tag(ptLab('goal', x), true)).join('')}</div><div class="pf-tags pf-more">${a.train ? tag(ptLab('train', a.train)) : ''}${a.level && a.train !== 'run' ? tag((a.train === 'both' ? 'Gym: ' : '') + ptLab('level', a.level)) : ''}${a.runLevel || a.train === 'run' ? tag((a.train === 'both' ? 'Running: ' : '') + ptLab('runLevel', a.runLevel || a.level)) : ''}${tag(ptLab('setup', a.setup))}</div>${a.race && a.race.km && a.race.date && a.train !== 'gym' ? `<div class="pf-tags pf-more">${tag('🏁 ' + rcTag(a.race))}</div>` : ''}
     <div class="pf-rows">${rowH('Injury', none(a.injuries), none(a.injuries) ? 'None' : esc(a.injuries.map(x => ptLab('inj', x)).join(', ')), a.injuryNote)}
       ${rowH('Medical issues', none(a.conditions), none(a.conditions) ? 'None' : esc(a.conditions.map(x => ptLab('cond', x)).join(', ')), a.conditionNote)}
 </div>
@@ -2350,7 +2363,18 @@ function ptLevels(v) {
   if (!v.train) return `<p class="small mute pt-lv-wait">${L('Upar Gym, Running ya Hybrid chuno, phir yahan training level poochenge.', 'Pick Gym, Running or Hybrid above, then we ask your training level here.')}</p>`;
   const gym = v.train !== 'run', run = v.train !== 'gym';
   return `${gym ? `<p class="l">${run ? L('Gym ka training level', 'Gym training level') : L('Training ka level', 'Training level')}</p>${chips('level', PTO.level, v.level, false, 'col')}${fErr('level')}` : ''}
-    ${run ? `<p class="l">${L('Running ka level', 'Running level')}</p>${chips('runLevel', PTO.runLevel, v.runLevel, false, 'col')}${fErr('runLevel')}` : ''}`;
+    ${run ? `<p class="l">${L('Running ka level', 'Running level')}</p>${chips('runLevel', PTO.runLevel, v.runLevel, false, 'col')}${fErr('runLevel')}${ptRace(v)}` : ''}`;
+}
+/* running and hybrid: a race, an exam run or an own target. The plan is then made towards that day */
+function ptRace(v) {
+  const on = v.rc && v.rc !== 'none', long = rcKmOf(v) > 12, day = n => ymd(new Date(Date.now() + n * 864e5));
+  const time = (ids, lab) => `<div class="rc-t">${(long ? [['H', L('Ghante', 'Hours'), 9]] : []).concat([['M', 'Min', long ? 59 : 599], ['S', 'Sec', 59]]).map(([k, t, max]) => `<label><input class="in" data-f="${ids}${k}" type="number" inputmode="numeric" min="0" max="${max}" aria-label="${esc(lab)}: ${t}" value="${esc(v[ids + k])}"><small>${t}</small></label>`).join('')}</div>`;
+  return `<p class="l">${L('Kisi race ya exam ki taiyari hai?', 'Preparing for a race or an exam run?')} <span class="mute small">${L('(zaroori nahi)', '(optional)')}</span></p>${chips('rc', PTO.race, v.rc || 'none', false)}
+    ${on ? `<div class="rc-box"><label class="l" for="rcN">${v.rc === 'exam' ? L('Kaunsa exam?', 'Which exam?') : L('Naam', 'Name')} <span class="mute small">${L('(zaroori nahi)', '(optional)')}</span></label><input class="in" id="rcN" data-f="rcName" maxlength="40" autocomplete="off" placeholder="${v.rc === 'exam' ? L('Jaise SSC GD, Agniveer', 'Like SSC GD, Agniveer') : v.rc === 'race' ? L('Jaise City Half Marathon', 'Like City Half Marathon') : L('Jaise 5 km 25 min me', 'Like 5 km in 25 min')}" value="${esc(v.rcName)}">
+      <p class="l">${L('Kitni distance?', 'What distance?')}</p>${chips('rcD', PTO.raceKm, v.rcD, false)}${v.rcD === 'o' ? `<input class="in" id="rcK" data-f="rcKm" type="number" inputmode="decimal" min="0.1" max="100" step="0.1" placeholder="${L('km me, jaise 4.8', 'in km, like 4.8')}" aria-label="${L('Distance km me', 'Distance in km')}" value="${esc(v.rcKm)}">` : ''}${fErr('rcD')}
+      <p class="l">${L('Kitne time me karna hai?', 'In what time?')}${v.rc === 'race' ? ` <span class="mute small">${L('(sirf poora karna hai to khali chhodo)', '(leave empty if you just want to finish)')}</span>` : ''}</p>${time('rc', L('Target time', 'Target time'))}<p class="small mute" id="rcP">${esc(rcPace(v))}</p>${fErr('rcT')}
+      <label class="l" for="rcDt">${L('Kis date ko hai?', 'On which date?')}</label><input class="in" id="rcDt" data-f="rcDate" type="date" min="${day(1)}" max="${day(730)}" value="${esc(v.rcDate)}">${fErr('rcDate')}
+      <p class="l">${L('Abhi itni distance kitne time me karte ho?', 'How long does this distance take you now?')} <span class="mute small">${L('(pata ho to likho)', '(if you know it)')}</span></p>${time('rcN', L('Abhi ka time', 'Time now'))}${fErr('rcNow')}</div>` : ''}`;
 }
 function vPTCi() {
   const D = ptDraft('ci'), v = D.v, sun = ymd(sundayOf()), edit = !!ptThisCi();
@@ -2374,7 +2398,7 @@ function vPTCi() {
 }
 function ptWire() {
   const f = $('ptF'), v = PTD.v;
-  f.oninput = e => { const k = e.target.dataset.f; if (!k || !PTD || PTD.v !== v) return; v[k] = e.target.value; const ek = k === 'ft' || k === 'inch' || k === 'heightCm' ? 'height' : k === 'injuryNote' ? 'injuries' : k === 'conditionNote' ? 'conditions' : k === 'painNote' ? 'pain' : k === 'feedbackNote' ? 'feedback' : k === 'nextNote' ? 'nextDays' : k === 'avoidNote' ? 'avoid' : k === 'suppNote' ? 'supps' : k === 'sleep' ? 'wake' : k;
+  f.oninput = e => { const k = e.target.dataset.f; if (!k || !PTD || PTD.v !== v) return; v[k] = e.target.value; const ek = k === 'ft' || k === 'inch' || k === 'heightCm' ? 'height' : k === 'injuryNote' ? 'injuries' : k === 'conditionNote' ? 'conditions' : k === 'painNote' ? 'pain' : k === 'feedbackNote' ? 'feedback' : k === 'nextNote' ? 'nextDays' : k === 'avoidNote' ? 'avoid' : k === 'suppNote' ? 'supps' : k === 'sleep' ? 'wake' : k === 'rcKm' ? 'rcD' : /^rcN[HMS]$/.test(k) ? 'rcNow' : /^rc[HMS]$/.test(k) ? 'rcT' : k; if (/^rc/.test(k) && $('rcP')) $('rcP').textContent = rcPace(v);
     if (PTD.err[ek]) { PTD.err[ek] = ''; const p = $('pe_' + ek); if (p) p.textContent = ''; } };
   f.onchange = f.oninput; f.addEventListener('input', () => ptCta()); setTimeout(ptCta, 0);
   view.onclick = e => { setTimeout(ptCta, 0);
@@ -2388,7 +2412,7 @@ function ptWire() {
     else { v[k] = val; g.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-checked', b === c)); }
     if (PTD.err[k]) { PTD.err[k] = ''; const p = $('pe_' + k); if (p) p.textContent = ''; }
     if (k === 'hUnit') { if (val === 'ft' && +v.heightCm) { [v.ft, v.inch] = ftIn(+v.heightCm); } if (val === 'cm' && +v.ft) v.heightCm = Math.round((+v.ft * 12 + (+v.inch || 0)) * 2.54); keepScroll(); }
-    if (k === 'pain' || k === 'feedback' || k === 'train') keepScroll();
+    if (k === 'pain' || k === 'feedback' || k === 'train' || k === 'rc' || k === 'rcD') keepScroll();
   };
 }
 const ptDraftNote = D => !D.kept ? '' : `<div class="pt-draft" data-noi18n><p>${ptSent(D.kind) ? L('📝 <b>Aapke adhoore badlav</b> yahan hain. Abhi save nahi hue: neeche button dabao, tab badlenge.', '📝 <b>Your unfinished changes</b> are here. Not saved yet: tap the button below to save them.') : L('📝 <b>Adhoora draft:</b> pichhli baar ka bhara hua yahan hai. Abhi bheja nahi gaya. Baaki bhar ke neeche button dabao.', '📝 <b>Unfinished draft:</b> what you filled last time is here. It has not been sent. Fill the rest and tap the button below.')}</p>
@@ -2417,6 +2441,10 @@ function ptCheck() {
     if (!v.train) E.train = 'Gym, Running ya Hybrid me se chuno.';
     for (const [k, m] of [['smoke', 'Smoking ke liye kuch chuno.'], ['alcohol', 'Alcohol ke liye kuch chuno.'], ...(v.train !== 'run' ? [['level', v.train === 'both' ? L('Gym ka level chuno.', 'Pick your gym level.') : 'Level chuno.']] : []), ...(v.train && v.train !== 'gym' ? [['runLevel', L('Running ka level chuno.', 'Pick your running level.')]] : []), ['daysPerWeek', 'Din chuno.'], ['sessionMin', 'Session ka time chuno.'], ['setup', 'Kahan train karoge, ye chuno.'], ['diet', 'Diet chuno.'], ['job', 'Kaam kaisa hai, ye chuno.']]) if (!v[k]) E[k] = m;
     if (v.daysPerWeek && (v.offDays || []).length > 7 - v.daysPerWeek) E.offDays = L(`${v.daysPerWeek} din train karna hai to ${7 - v.daysPerWeek} se zyada din khali nahi ho sakte.`, `With ${v.daysPerWeek} training days you can keep at most ${7 - v.daysPerWeek} days free.`);
+    if (v.train && v.train !== 'gym' && v.rc && v.rc !== 'none') { const km = rcKmOf(v), sec = rcSec(km > 12 ? v.rcH : '', v.rcM, v.rcS), was = rcSec(km > 12 ? v.rcNH : '', v.rcNM, v.rcNS), fine = s => s / km >= 120 && s / km <= 1500;
+      if (!v.rcD) E.rcD = L('Distance chuno.', 'Pick the distance.'); else if (!(km >= .1 && km <= 100)) E.rcD = L('Distance 0.1 se 100 km ke beech likho.', 'Distance: 0.1 to 100 km.');
+      else { if (sec === 0 ? v.rc !== 'race' : !fine(sec)) E.rcT = sec === 0 ? L('Target time likho.', 'Enter the target time.') : L('Ye time is distance ke liye sahi nahi lagta, dobara dekho.', 'This time does not fit the distance, please check.'); if (was !== 0 && !fine(was)) E.rcNow = L('Ye time is distance ke liye sahi nahi lagta, dobara dekho.', 'This time does not fit the distance, please check.'); }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.rcDate || '')) E.rcDate = L('Date chuno.', 'Pick the date.'); else if (v.rcDate <= ymd(new Date())) E.rcDate = L('Ye date nikal gayi. Nayi date chuno, ya upar "No" chuno.', 'This date has passed. Pick a new one, or choose "No" above.'); else if (v.rcDate > ymd(new Date(Date.now() + 730 * 864e5))) E.rcDate = L('Date 2 saal ke andar ki chuno.', 'Pick a date within 2 years.'); }
     if (!v.injuries.length) E.injuries = 'Koi injury nahi hai to "Koi nahi" chuno.'; else if (v.injuries.includes('other') && String(v.injuryNote).trim().length < 3) E.injuries = '"Kuch aur" chuna hai to note me likho kya injury hai.';
     if (!v.conditions.length) E.conditions = 'Koi condition nahi hai to "Koi nahi" chuno.'; else if (v.conditions.includes('other') && String(v.conditionNote).trim().length < 3) E.conditions = '"Kuch aur" chuna hai to note me likho kya condition hai.';
     const sl = num(v.sleepHrs); if (!(sl >= 3 && sl <= 12)) E.sleepHrs = 'Neend 3 se 12 ghante ke beech likho.';
@@ -2443,6 +2471,7 @@ function ptCheck() {
   }
   return E;
 }
+const rcOut = v => { if (v.train === 'gym' || !v.rc || v.rc === 'none') return {}; const km = Math.round(rcKmOf(v) * 100) / 100, h = km > 12, sec = rcSec(h ? v.rcH : '', v.rcM, v.rcS), now = rcSec(h ? v.rcNH : '', v.rcNM, v.rcNS), name = String(v.rcName || '').trim().replace(/\s+/g, ' ').slice(0, 40); return { race: { kind: v.rc, km, date: v.rcDate, ...(name ? { name } : {}), ...(sec ? { sec } : {}), ...(now ? { now } : {}) } }; };
 async function ptSave(noNav) {
   if (!PTD || RO() || !isPT()) return false;
   const E = ptCheck(); PTD.err = E; const keys = Object.keys(E);
@@ -2455,7 +2484,7 @@ async function ptSave(noNav) {
     if (PTD.kind === 'form') {
       const cm = v.hUnit === 'cm' ? ptNum(v.heightCm) : (ptNum(v.ft) * 12 + (+v.inch || 0)) * 2.54, first = !ptSubmitted();
       const a = { name: clip(v.name, 40).replace(/\s+/g, ' '), age: +v.age, gender: v.gender, hUnit: v.hUnit, heightCm: Math.round(cm * 10) / 10, weightKg: kg1(ptNum(v.weightKg)), targetKg: kg1(ptNum(v.targetKg)),
-        train: v.train, goals: v.goals.slice(0, 5), ...(v.train !== 'run' ? { level: v.level } : {}), ...(v.train !== 'gym' ? { runLevel: v.runLevel } : {}), daysPerWeek: +v.daysPerWeek, ...(v.offDays && v.offDays.length ? { offDays: v.offDays.map(Number).sort() } : {}), sessionMin: +v.sessionMin, setup: v.setup, injuries: v.injuries.slice(0, 10), injuryNote: clip(v.injuryNote, 500),
+        train: v.train, goals: v.goals.slice(0, 5), ...(v.train !== 'run' ? { level: v.level } : {}), ...(v.train !== 'gym' ? { runLevel: v.runLevel } : {}), ...rcOut(v), daysPerWeek: +v.daysPerWeek, ...(v.offDays && v.offDays.length ? { offDays: v.offDays.map(Number).sort() } : {}), sessionMin: +v.sessionMin, setup: v.setup, injuries: v.injuries.slice(0, 10), injuryNote: clip(v.injuryNote, 500),
         conditions: v.conditions.slice(0, 8), conditionNote: clip(v.conditionNote, 500), diet: v.diet, sleepHrs: Math.round(ptNum(v.sleepHrs) * 2) / 2, job: v.job, smoke: v.smoke, alcohol: v.alcohol, ...(v.tobacco ? { tobacco: v.tobacco } : {}), habitNote: clip(v.habitNote, 500) };
       const r = await window.cloudPT.saveA(a, first);
       PT.doc = { ...(PT.doc || {}), a, submittedAt: first ? Date.now() : PT.doc.submittedAt, updatedAt: Date.now() }; ptKeep(); PTD = null; ptDraftDrop('form');

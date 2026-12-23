@@ -153,6 +153,7 @@ body:has(.hero) #top{color:#fff;background:linear-gradient(rgba(5,8,13,.6),trans
 .dq .chips{margin-top:12px}
 .dq .l{margin:14px 0 0}
 .dq .l+.chips{margin-top:8px}
+.rcf{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.rcf .l{margin:0;min-width:0}.rcf .in{margin-top:6px;width:100%;min-width:0}.rcf .l:last-child{grid-column:1/-1}
 .said{margin-top:4px;color:var(--mute);font-size:15px;overflow-wrap:anywhere}
 .said b{font-weight:600}
 .dq .in{margin-top:12px}

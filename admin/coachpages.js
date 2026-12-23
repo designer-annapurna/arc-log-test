@@ -1,13 +1,13 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29967340';
-import * as S from './data.js?v=29967340';
-import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967340';
-import { tr } from './lang.js?v=29967340';
-import * as T from './plan.js?v=29967340';
-import * as F from './diet.js?v=29967340';
-import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29967340';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967340';
+import * as K from './coach.js?v=29967457';
+import * as S from './data.js?v=29967457';
+import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967457';
+import { tr } from './lang.js?v=29967457';
+import * as T from './plan.js?v=29967457';
+import * as F from './diet.js?v=29967457';
+import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29967457';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967457';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });
@@ -341,7 +341,7 @@ function chart(p, target) {
 /* ================= the client's forms ================= */
 const filled = l => l && l.length && !l.includes('none');
 export function asmtForm(c) { const P = c.pt, a = P.a, bad = filled;
-  return `${dl([['Goal', esc(K.goalsOf(a).join(', ')) || '—'], ['Weight', `${k1(a.weightKg)} kg, target ${k1(a.targetKg)} kg`], ['Height', K.hFmt(a.heightCm)], ['Age, gender', `${esc(a.age || '—')}, ${esc(a.gender || '—')}`], ['Training', esc(PTL.train[a.train] || a.train || '—')], ['Level', esc(K.lvlOf(a))], ['Schedule', `${tr('{0} din, {1} min', a.daysPerWeek, a.sessionMin)}`], [tr('Jagah'), esc(PTL.setup[a.setup] || a.setup || '—')], ['Injury', bad(a.injuries) ? esc(K.lst(PTL.inj, a.injuries)) : tr('Koi nahi')], ['Health', bad(a.conditions) ? esc(K.lst(PTL.cond, a.conditions)) : tr('Koi nahi')], [tr('Khana'), esc(PTL.diet[a.diet] || a.diet || '—')], [tr('Neend'), `${tr('{0} ghante', esc(a.sleepHrs || '—'))}`], [tr('Kaam'), esc(PTL.job[a.job] || a.job || '—')], [tr('Aadatein'), esc(K.habitsLine(a))], a.habitNote && [tr('Aadat ka note'), `"${esc(a.habitNote)}"`]])}<p class="hint">${tr('{0} ko bhara{1}.', dtt(P.submittedAt), P.updatedAt > P.submittedAt + 6e4 ? `${tr(', {0} ko badla', dtt(P.updatedAt))}` : '')}</p>`; }
+  return `${dl([['Goal', esc(K.goalsOf(a).join(', ')) || '—'], ['Weight', `${k1(a.weightKg)} kg, target ${k1(a.targetKg)} kg`], ['Height', K.hFmt(a.heightCm)], ['Age, gender', `${esc(a.age || '—')}, ${esc(a.gender || '—')}`], ['Training', esc(PTL.train[a.train] || a.train || '—')], ['Level', esc(K.lvlOf(a))], K.known(a).race && [tr('Race ya target'), esc(K.raceT(K.known(a).race) + (K.known(a).race.now ? `. ${tr('Abhi: {0}', K.clock(K.known(a).race.now))}` : ''))], ['Schedule', `${tr('{0} din, {1} min', a.daysPerWeek, a.sessionMin)}`], [tr('Jagah'), esc(PTL.setup[a.setup] || a.setup || '—')], ['Injury', bad(a.injuries) ? esc(K.lst(PTL.inj, a.injuries)) : tr('Koi nahi')], ['Health', bad(a.conditions) ? esc(K.lst(PTL.cond, a.conditions)) : tr('Koi nahi')], [tr('Khana'), esc(PTL.diet[a.diet] || a.diet || '—')], [tr('Neend'), `${tr('{0} ghante', esc(a.sleepHrs || '—'))}`], [tr('Kaam'), esc(PTL.job[a.job] || a.job || '—')], [tr('Aadatein'), esc(K.habitsLine(a))], a.habitNote && [tr('Aadat ka note'), `"${esc(a.habitNote)}"`]])}<p class="hint">${tr('{0} ko bhara{1}.', dtt(P.submittedAt), P.updatedAt > P.submittedAt + 6e4 ? `${tr(', {0} ko badla', dtt(P.updatedAt))}` : '')}</p>`; }
 function formPage(c, here) {
   const P = c.pt; if (!(P && P.a)) return noForm(c, tr('Uske form')); const a = P.a;
   withData(c, tr('Uske form'), here, () => Promise.all([S.reports(c), S.diet(c)]), ([RP, X]) => { const bad = filled, r = RP.get('form'), warn = [bad(a.injuries) && ['Injury', `${K.lst(PTL.inj, a.injuries)}${a.injuryNote ? `. "${a.injuryNote}"` : ''}`], bad(a.conditions) && ['Health', `${K.lst(PTL.cond, a.conditions)}${a.conditionNote ? `. "${a.conditionNote}"` : ''}`], K.HB_HI(a) && [tr('Aadat'), K.habitsLine(a)]].filter(Boolean);

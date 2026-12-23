@@ -69,7 +69,7 @@ Band Chest Press
 Bench Press (Barbell)
 Bench Press (Dumbbell)
 Bench Press (Smith Machine)
-Cable Crossover
+Cable Crossover (Mid Fly)
 Cable Fly (Low to High)
 Chest Parallel Bar Dip
 Chest Parallel Bar Dip (Weighted)

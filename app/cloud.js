@@ -384,8 +384,9 @@ window.cloudPT = {
       dietForm: df === null ? undefined : df.exists() ? (v => ({ f: v.f || null, at: msOf(v.at), updatedAt: msOf(v.updatedAt) }))(df.data()) : null,
       dlog: dl ? Object.fromEntries(dl.docs.map(x => { const v = x.data(); return [x.id, { ver: +v.ver || 0, pick: v.pick || {}, done: Array.isArray(v.done) ? v.done : [], n: +v.n || 0, at: msOf(v.updatedAt) }]; })) : null };
   },
+  /* mergeFields, not merge: the whole answer sheet is replaced, so an answer he takes back (free days, a race) is really gone */
   saveA(a, first) { const u = ptUser();
-    return soon(setDoc(doc(db, 'pt', u.uid), first ? { a, submittedAt: serverTimestamp(), updatedAt: serverTimestamp() } : { a, updatedAt: serverTimestamp() }, { merge: true })); },
+    return soon(setDoc(doc(db, 'pt', u.uid), first ? { a, submittedAt: serverTimestamp(), updatedAt: serverTimestamp() } : { a, updatedAt: serverTimestamp() }, { mergeFields: ['a', 'updatedAt', ...(first ? ['submittedAt'] : [])] })); },
   request(note, source) { const u = ptUser();
     return soon(setDoc(doc(db, 'pt', u.uid), { requestAt: serverTimestamp(), requestNote: String(note || '').slice(0, 300), source: source === 'link' ? 'link' : 'app' }, { merge: true })); },
   saveDF(f, first) { const u = ptUser();
