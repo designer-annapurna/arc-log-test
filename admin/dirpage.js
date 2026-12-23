@@ -1,14 +1,14 @@
-/* Arc Admin: the coach's direction and the plans the app makes by itself.
-   dirPage: the client's form, read by the app and next to every question, then the coach's own short form (everything starts on Auto), then "make the plan".
+/* Arc Admin: one way from the client's form to the sent plan, and the plans the app makes by itself.
+   dirPage: 1 the client's form, read by the app, 2 the direction for training, 3 for the diet (everything starts on Auto), 4 both plans on one page: check, then send. The step is remembered per client.
    buildTrain / buildDiet: drafts from the forms, the direction and the check-ins. madeBox: why the plan is like this and what to look at. */
-import * as K from './coach.js?v=29967785';
-import * as S from './data.js?v=29967785';
-import * as T from './plan.js?v=29967785';
-import * as F from './diet.js?v=29967785';
-import { $, ic, R, go, swap, sheet, toast, busy } from './ui.js?v=29967785';
-import { tr } from './lang.js?v=29967785';
-import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29967785';
-import { withData, noForm, putDrafts, waiting, redoWeek, dietForm, asmtForm } from './coachpages.js?v=29967785';
+import * as K from './coach.js?v=29967817';
+import * as S from './data.js?v=29967817';
+import * as T from './plan.js?v=29967817';
+import * as F from './diet.js?v=29967817';
+import { $, ic, R, go, swap, mark, back, leave, rewind, sheet, toast, busy } from './ui.js?v=29967817';
+import { tr } from './lang.js?v=29967817';
+import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29967817';
+import { withData, noForm, putDrafts, waiting, sendAll, autoTrain, autoDiet, dietNews, ways, dietForm, asmtForm } from './coachpages.js?v=29967817';
 const { ls, why } = S, { esc, k1, PTL, DAY } = K, JP = o => JSON.parse(JSON.stringify(o)), ymdMs = s => new Date(s + 'T00:00:00').getTime();
 
 /* ---------- drafts ---------- */
@@ -42,17 +42,31 @@ export function capBox(C) {
   return `<div class="cardx cap"><h3>${tr('Client ki capacity')}</h3><p class="hint">${tr('Pichhle workouts se. Plan inhi numbers se banta hai.')}</p>${C.did ? li(tr('Pichhle 7 din'), tr('{0} me se {1} din', C.did.want, C.did.days)) : ''}${run}${gym}</div>`;
 }
 
+/* ---------- the steps ---------- */
+/* on top of every page of the flow: which step this is and what is left. can(k) = this step can be opened with a tap */
+export const steps = (L, n, can = () => false) => `<ol class="fs">${L.map((t, k) => `<li class="${k < n ? 'd' : k === n ? 'n' : ''}"><button type="button" data-a="st" data-i="${k + 1}"${k === n ? ' aria-current="step"' : ''}${k !== n && can(k) ? '' : ' disabled'}><i></i>${t}</button></li>`).join('')}</ol>`;
+const STEPS = () => ['Client', 'Training', 'Diet', tr('Check aur bhejo')];
+const WSTEPS = () => [tr('Check-in aur report'), tr('Check aur bhejo')];
+/* the same line on the pages opened from the last step (R.fl): a plan being checked, the AI chat */
+export const flow = () => !R.fl ? '' : R.wk ? steps(WSTEPS(), 1) : steps(STEPS(), 3);
+/* where he stopped: the same step opens the next time. b in the route = how many steps of the flow lie under this one in the browser's history */
+const sKey = c => 'arcadm_st_' + c.id;
+export const stepOf = c => Math.min(3, Math.max(1, +ls.get(sKey(c)) || 1));
+const toStep = (c, t) => { const n = R.done ? 9 : R.st || stepOf(c), b = R.b || 0, me = { p: 'client', id: c.id, s: 'dir' }, k = Math.min(b, n - t); if (t > n) go({ ...me, st: t, b: b + 1 }); else if (t < n) rewind(k, { ...me, st: t, b: b - k }, -1); };
+
 /* ---------- the direction form ---------- */
 /* "24:00", "24.00" or "1:52:30" → seconds; a plain number = minutes; 0 = not a time */
 const secOf = t => { const m = /^(?:(\d{1,2})[:.])?(\d{1,3})[:.]([0-5]\d)$/.exec(t || ''); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] : /^\d{1,3}$/.test(t || '') ? +t * 60 : 0; };
 let DF = null; const fKey = c => 'arcadm_dir_' + c.id;
 const same = (a, b) => JSON.stringify({ ...T.DIR0, ...a, at: 0 }) === JSON.stringify({ ...T.DIR0, ...b, at: 0 });
-export function forgetDir(c) { ls.set(fKey(c), null); if (DF && DF.id === c.id) DF = null; }
+export function forgetDir(c) { ls.set(fKey(c), null); ls.set(sKey(c), null); if (DF && DF.id === c.id) DF = null; }
 export function dirPage(c, here) {
-  const P = c.pt; if (!(P && P.a)) return noForm(c, tr('Meri direction'));
-  withData(c, tr('Meri direction'), here, () => Promise.all([S.workouts(c), S.checkins(c), S.plan(c), S.diet(c), S.library()]), ([W, L, cur, X]) => (R.done && T.dirOf(c).at ? ready : show)(c, { W, L, cur, X }));
+  const P = c.pt; if (!(P && P.a)) return noForm(c, tr('Plan banao'));
+  withData(c, tr('Plan banao'), here, () => Promise.all([S.workouts(c), S.checkins(c), S.plan(c), S.diet(c), S.library()]), ([W, L, cur, X]) => (R.done && (T.dirOf(c).at || cur) ? ready : show)(c, { W, L, cur, X }));
 }
 function show(c, ctx) {
+  const st = R.st || stepOf(c); if (!R.st) mark({ ...R, st, done: undefined });   /* the step belongs to this place in the history */
+  ls.set(sKey(c), st > 1 ? String(st) : null);
   const a = c.pt.a, saved = T.dirOf(c), form = ctx.X.form && ctx.X.form.f, k = ls.json(fKey(c)); if (!DF || DF.id !== c.id) DF = { id: c.id, d: { ...T.DIR0, ...(k || saved) } }; const d = DF.d;
   const fr = o => T.frame(a, { checks: ctx.L, W: ctx.W, cur: ctx.cur, from: c.pt.submittedAt, dir: { ...d, ...o } }), f = fr({}), both = f.train === 'both', gym = f.train !== 'run', nameOfEx = id => (K.rows().find(r => r.id === id) || {}).name || '';
   const own = d.race && typeof d.race === 'object' ? d.race : null, nOf = k => f.days.filter(x => x.k === k).length, auto = key => fr({ [key]: 'auto' }), kcal = K.dpTargets(K.nowOf(a, ctx.L), form, d), wayT = { '-1': tr('Weight kam karna'), 0: tr('Weight barabar'), 1: tr('Weight badhana') }, g0 = T.goalsFor(K.known(a))[0];
@@ -60,9 +74,8 @@ function show(c, ctx) {
   const pickd = (key, L, t, icn = 'plus') => `<div class="chips sm">${L.map(([v, n]) => `<button type="button" data-a="drop" data-i="${key}:${esc(v)}" aria-label="${tr('{0} hatao', esc(n))}">${esc(n)} ×</button>`).join('')}<button type="button" data-a="${key}">${ic(icn, 2.4)}${t}</button></div>`;
   const q = (t, s, body, h) => `<div class="cardx dq"><h3>${t}</h3>${said(s)}${body}${h ? hint(h) : ''}</div>`;
   const aD = f.dir.split === 'auto' ? f : auto('split'), last = ctx.L[ctx.L.length - 1], log = logOf(f, ctx.W, ctx.cur, ...K.weekSpan(last)), cap = T.capacity(f, log, f.n ? T.makePlan(f, { cur: ctx.cur, log }) : null), form1 = K.dietFormOf(form, d), kOwn = d.kcal !== 'auto', autoK = kOwn ? K.dpTargets(K.nowOf(a, ctx.L), form, { ...d, kcal: 'auto' }) : kcal, foods = F.dietSpec(c, c.pt, ctx.X, { checks: ctx.L, dir: d });
-  page(`${head(tr('Meri direction'))}
-    <h2 class="stp"><i>1</i>${tr('Client ke form me kya hai')}</h2><div class="cardx rd">${T.readForm(a, T.frame(a, { checks: ctx.L, W: ctx.W, cur: ctx.cur, from: c.pt.submittedAt }), form, ctx.L).map(x => `<div class="rl ${x.k}"><i></i><span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ''}</span></div>`).join('')}<button class="btn alt wide" type="button" data-a="full">${ic('form')}${tr('Poora form dekho')}</button></div>${capBox(cap)}
-    <h2 class="stp"><i>2</i>${tr('Aap kis direction me train karoge')}</h2><p class="lead">${tr('Sab kuch Auto par hai. Sirf wahi badlo jo aap alag chahte ho.')}</p>
+  const one = () => `<h2 class="sh">${tr('Client ke form me kya hai')}</h2><div class="cardx rd">${T.readForm(a, T.frame(a, { checks: ctx.L, W: ctx.W, cur: ctx.cur, from: c.pt.submittedAt }), form, ctx.L).map(x => `<div class="rl ${x.k}"><i></i><span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ''}</span></div>`).join('')}<button class="btn alt wide" type="button" data-a="full">${ic('form')}${tr('Poora form dekho')}</button></div>${capBox(cap)}`;
+  const two = () => `<h2 class="sh">${tr('Aap kis direction me train karoge')}</h2><p class="lead">${tr('Sab kuch Auto par hai. Sirf wahi badlo jo aap alag chahte ho.')}</p>
     ${q(tr('Training type'), esc(PTL.train[a.train] || '—'), chips('train', [['gym', 'Gym'], ['both', 'Hybrid'], ['run', 'Running']]), `${d.train === 'auto' ? 'Auto: ' : ''}${esc(PTL.train[f.train])}. ${tr('Gym {0} din, running {1} din.', nOf('gym'), nOf('run'))}`)}
     ${d.place !== 'auto' || a.setup === 'run_only' && f.train !== 'run' ? q(tr('Gym ke din kahan'), esc(PTL.setup[a.setup] || '—'), chips('place', ['gym', 'home_db', 'home_none'].map(x => [x, PTL.setup[x]])), '') : ''}
     ${q(tr('Goal'), esc(K.goalsOf(a).join(', ')), chips('goal', Object.entries(PTL.goal)), d.goal === 'auto' ? tr('Auto: client ka pehla goal, {0}.', esc(PTL.goal[g0])) : '')}
@@ -75,23 +88,28 @@ function show(c, ctx) {
     ${q('Cardio', '', chips('cardio', [['no', tr('Nahi')], ['less', tr('Kam')], ['more', tr('Zyada')]]), esc(f.cardio.why))}
     ${q(tr('Kitna mushkil'), esc(K.lvlOf(a)), chips('hard', [['light', tr('Halka')], ['normal', 'Normal'], ['hard', tr('Mushkil')]]), d.hard === 'auto' ? tr('Auto: level aur check-in ke hisaab se.') : '')}
     ${gym ? q('Exercises', T.has(a.injuries, 'none') && !a.injuryNote ? '' : esc(K.lst(PTL.inj, a.injuries) + (a.injuryNote ? `. "${a.injuryNote}"` : '')), `<p class="l">${tr('Ye zaroor ho')}</p>${pickd('must', d.must.map(x => [x, nameOfEx(x)]), tr('Jodo'))}<p class="l">${tr('Ye bilkul nahi')}</p>${pickd('no', d.no.map(x => [x, nameOfEx(x)]), tr('Jodo'))}`) : ''}
-    <h2 class="stp"><i>3</i>${tr('Diet kaisi rakhni hai')}</h2><p class="lead">${tr('Yahan bhi sab Auto hai. Badloge to diet usi hisaab se banegi.')}</p>
+`;
+  const three = () => `<h2 class="sh">${tr('Diet kaisi rakhni hai')}</h2><p class="lead">${tr('Yahan bhi sab Auto hai. Badloge to diet usi hisaab se banegi.')}</p>
     ${q(tr('Weight kis taraf'), `${k1(a.weightKg)} kg → ${k1(a.targetKg)} kg`, chips('way', [['down', tr('Kam')], ['same', tr('Barabar')], ['up', tr('Badhana')]]), kcal ? `${wayT[kcal.way]}: ${tr('roz {0} kcal, {1} g protein.', kcal.kcal, kcal.p)}` : '')}
     ${q('Calories', '', `<div class="chips" role="group"><button type="button" data-a="kc" data-i="auto" aria-pressed="${!kOwn}">Auto</button><button type="button" data-a="kc" data-i="own" aria-pressed="${kOwn}">${tr('Khud likho')}</button></div>${kOwn ? `<input class="in" id="kC" type="number" inputmode="numeric" min="1000" max="5000" step="10" aria-label="Calories" value="${esc(d.kcal)}">` : ''}`, kOwn && !K.ownKcal(d) ? tr('1000 se 5000 ke beech likho.') : autoK ? kOwn ? tr('Auto hota to {0} kcal. Aapki calories app apne aap nahi badlega.', autoK.kcal) : tr('Auto: {0} kcal.', autoK.kcal) : '')}
     ${q('Protein', '', chips('prot', [['low', tr('Kam')], ['high', tr('Zyada')]]), kcal ? tr('Roz {0} g.', kcal.p) : '')}
     ${q(tr('Din me kitne meals'), form ? tr('{0} meals', esc(form.meals)) : tr('Diet form abhi nahi bhara'), chips('meals', [2, 3, 4, 5, 6].map(n => [n, String(n)])), d.meals === 'auto' ? tr('Auto: {0} meals.', form1 ? form1.meals : 4) : '')}
     ${form ? q('Budget', esc(K.dfl('budget', form.budget)), chips('budget', ['low', 'mid', 'high'].map(k => [k, K.dfl('budget', k)])), form1.budget === 'low' ? tr('Mehnge khane nahi aayenge.') : '') + q('Whey protein', esc(K.dfl('supps', form.supps)), chips('whey', [['yes', tr('Haan')], ['no', tr('Nahi')]]), (form1.supps || []).includes('whey') ? tr('Diet me whey aa sakta hai.') : tr('Diet me whey nahi aayega.')) : ''}
     ${q(tr('Khana'), form ? esc([K.dfl('diet', form.diet), form.meals + ' meals', form.likes && tr('pasand: {0}', form.likes), form.avoid && !form.avoid.includes('none') && tr('nahi khata: {0}', K.dfl('avoid', form.avoid)), form.avoidNote && `"${form.avoidNote}"`].filter(Boolean).join(' · ')) : tr('Diet form abhi nahi bhara'), `<p class="l">${tr('Ye zaroor ho')}</p>${pickd('fyes', d.fyes.map(x => [x, x]), tr('Jodo'))}<p class="l">${tr('Ye bilkul nahi')}</p>${pickd('fno', d.fno.map(x => [x, x]), tr('Jodo'))}`)}
-    ${q(tr('Aapka note'), '', `<textarea class="in" id="dNo" rows="3" maxlength="500" aria-label="${tr('Aapka note')}" placeholder="${tr('Sirf aapke liye. Plan check karte waqt yahan se dikhega.')}">${esc(d.note)}</textarea>`, a.gender === 'Male' ? tr('Note padh kar app plan nahi badalta. Jo badalna ho wo upar chuno.') : tr('Pregnancy, delivery, periods band ya peshab leak likhoge to plan aur diet us hisaab se banenge. Baaki sab upar chuno.'))}`,
-    { full: () => fullForm(c, ctx.X), set: i => { const [key, v] = i.split(':'); d[key] = ['days', 'meals'].includes(key) && v !== 'auto' ? +v : v; keep(); }, kc: v => { d.kcal = v === 'auto' ? 'auto' : kOwn ? d.kcal : kcal ? kcal.kcal : 2000; keep(); }, off: v => { if (v === 'auto') d.off = 'auto'; else { const L = Array.isArray(d.off) ? d.off : [], n = L.includes(+v) ? L.filter(x => x !== +v) : [...L, +v].slice(-6).sort(); d.off = n.length ? n : 'auto'; } keep(); }, race: v => { d.race = v === 'own' ? own || { ...(K.known(a).race || { kind: 'self', km: 5, sec: 0, date: '' }) } : v; keep(); }, foc: p => { const n = d.focus.includes(p) ? d.focus.filter(x => x !== p) : [...d.focus, p].slice(-2); d.focus = n; keep(); }, drop: i => { const n = i.indexOf(':'), key = i.slice(0, n), v = i.slice(n + 1); d[key] = d[key].filter(x => x !== v); keep(); },
+    ${q(tr('Aapka note'), '', `<textarea class="in" id="dNo" rows="3" maxlength="500" aria-label="${tr('Aapka note')}" placeholder="${tr('Sirf aapke liye. Plan check karte waqt yahan se dikhega.')}">${esc(d.note)}</textarea>`, a.gender === 'Male' ? tr('Note padh kar app plan nahi badalta. Jo badalna ho wo upar chuno.') : tr('Pregnancy, delivery, periods band ya peshab leak likhoge to plan aur diet us hisaab se banenge. Baaki sab upar chuno.'))}`;
+  /* nothing changed and the plans still wait: only go on, do not make them again */
+  const D = waiting(c, ctx.cur, ctx.X), made = saved.at && same(d, saved) && !!(D.tp && D.tp.at >= saved.at || D.dp && D.dp.at >= saved.at);
+  page(`${head([tr('Plan banao'), 'Training', 'Diet'][st - 1])}${steps(STEPS(), st - 1, k => k < 3 || made)}${[one, two, three][st - 1]()}`,
+    { st: k => +k === 4 ? on() : toStep(c, +k), next: () => toStep(c, st + 1), prev: () => R.b ? back() : toStep(c, st - 1), on, full: () => fullForm(c, ctx.X), set: i => { const [key, v] = i.split(':'); d[key] = ['days', 'meals'].includes(key) && v !== 'auto' ? +v : v; keep(); }, kc: v => { d.kcal = v === 'auto' ? 'auto' : kOwn ? d.kcal : kcal ? kcal.kcal : 2000; keep(); }, off: v => { if (v === 'auto') d.off = 'auto'; else { const L = Array.isArray(d.off) ? d.off : [], n = L.includes(+v) ? L.filter(x => x !== +v) : [...L, +v].slice(-6).sort(); d.off = n.length ? n : 'auto'; } keep(); }, race: v => { d.race = v === 'own' ? own || { ...(K.known(a).race || { kind: 'self', km: 5, sec: 0, date: '' }) } : v; keep(); }, foc: p => { const n = d.focus.includes(p) ? d.focus.filter(x => x !== p) : [...d.focus, p].slice(-2); d.focus = n; keep(); }, drop: i => { const n = i.indexOf(':'), key = i.slice(0, n), v = i.slice(n + 1); d[key] = d[key].filter(x => x !== v); keep(); },
       must: () => exPick(r => { if (!d.must.includes(r.id)) d.must = [...d.must, r.id].slice(-8); d.no = d.no.filter(x => x !== r.id); keep(); }), no: () => exPick(r => { if (!d.no.includes(r.id)) d.no = [...d.no, r.id].slice(-30); d.must = d.must.filter(x => x !== r.id); keep(); }), fyes: () => foodPick(foods.foods, n => { if (!d.fyes.includes(n)) d.fyes = [...d.fyes, n].slice(-8); d.fno = d.fno.filter(x => x !== n); keep(); }), fno: () => foodPick(K.FOODS, n => { if (!d.fno.includes(n)) d.fno = [...d.fno, n].slice(-30); d.fyes = d.fyes.filter(x => x !== n); keep(); }),
       make: (i, b) => busy(b, () => make(c, ctx, d)) }, e => { if (e.target.id === 'dNo') { d.note = e.target.value; ls.set(fKey(c), JSON.stringify(d)); } if (e.target.id === 'kC') { d.kcal = e.target.value === '' ? '' : +e.target.value; ls.set(fKey(c), JSON.stringify(d)); }
       const k = { rK: 'km', rT: 't', rD: 'date' }[e.target.id]; if (k && own) { own[k] = k === 'km' ? +e.target.value : e.target.value.trim(); if (k === 'km') own.now = 0;   /* his time of today was for the other distance */
         if (k === 't') own.sec = secOf(own.t); ls.set(fKey(c), JSON.stringify(d)); } });
   /* the lines on this page that depend on the target are made again when he leaves a box, not while he types. The new page comes after the tap that took him out of the box */
-  if (own) for (const i of ['rK', 'rT', 'rD']) $(i).onchange = () => setTimeout(() => { if (R.id === c.id && R.s === 'dir' && $(i) && !(document.activeElement || {}).matches?.('#rK,#rT,#rD')) keep(); }, 250);
-  if (kOwn) $('kC').onchange = () => setTimeout(() => { if (R.id === c.id && R.s === 'dir' && $('kC') && (document.activeElement || {}).id !== 'kC') keep(); }, 250);
-  bar(`<div class="sb"><button class="btn alt" type="button" data-a="full">${ic('form')}${tr('Client ka form')}</button><button class="btn wide gold" type="button" data-a="make">${ic('ai')}${tr('Plan banao')}</button></div>`);
+  if ($('rK')) for (const i of ['rK', 'rT', 'rD']) $(i).onchange = () => setTimeout(() => { if (R.id === c.id && R.s === 'dir' && $(i) && !(document.activeElement || {}).matches?.('#rK,#rT,#rD')) keep(); }, 250);
+  if ($('kC')) $('kC').onchange = () => setTimeout(() => { if (R.id === c.id && R.s === 'dir' && $('kC') && (document.activeElement || {}).id !== 'kC') keep(); }, 250);
+  bar(`<div class="sb fb">${st > 1 ? `<button class="rb" type="button" data-a="prev" aria-label="${tr('Pichhla step')}">${ic('back', 2.4)}</button><button class="btn alt" type="button" data-a="full">${ic('form')}Form</button>` : ''}<button class="btn wide gold" type="button" data-a="${st < 3 ? 'next' : made ? 'on' : 'make'}">${st < 3 ? tr('Aage: {0}', st < 2 ? 'Training' : 'Diet') : made ? tr('Aage: {0}', tr('Check aur bhejo')) : c.note.skipDiet ? tr('Plan banao') : tr('Dono plan banao')}</button></div>`);
+  function on() { const b = R.b || 0; ls.set(sKey(c), null); rewind(b, { p: 'client', id: c.id, s: 'dir', done: 1 }, 1); }
   function keep() { const y = scrollY; ls.set(fKey(c), same(d, saved) ? null : JSON.stringify(d)); show(c, ctx); scrollTo(0, y); }
 }
 /* the client's two forms over the page: what the coach has filled stays as it is */
@@ -99,20 +117,28 @@ const fullForm = (c, X) => sheet(`<h2>${tr('Client ka form')}</h2><h2 class="sh"
 async function make(c, ctx, d) {
   const dir = { ...JP(d), race: d.race && typeof d.race === 'object' ? K.knownRace(d.race) || 'auto' : d.race, kcal: K.ownKcal(d) || 'auto', note: d.note.trim().slice(0, 500), at: K.now() }, was = T.dirOf(c); try { await S.saveNote(c, { dir }); } catch (x) { toast(why(x), true); return; } forgetDir(c);
   if (R.id !== c.id || R.s !== 'dir') return;   /* he went to another page while it was saving (slow net): nothing may open over that one. The plan pages make the drafts themselves */
-  const due = planDue(ctx.cur, ctx.L), tp = due ? buildTrain(c, ctx) : null, X = ctx.X, dp = !c.note.skipDiet && (!X.cur || dirDiet(c.pt.a, dir, was)) ? buildDiet(c, X, ctx.L) : null, put = tp && tp.f.n > 0 ? tp : null; await putDrafts(c, { tp: put, cur: ctx.cur, dp: dp && dp.v ? dp : null, X }); swap({ p: 'client', id: c.id, s: 'dir', done: 1 }, 1); scrollTo(0, 0);
+  const due = planDue(ctx.cur, ctx.L), tp = due ? buildTrain(c, ctx) : null, X = ctx.X, dp = !c.note.skipDiet && (!X.cur || dirDiet(c.pt.a, dir, was)) ? buildDiet(c, X, ctx.L) : null, put = tp && tp.f.n > 0 ? tp : null; await putDrafts(c, { tp: put, cur: ctx.cur, dp: dp && dp.v ? dp : null, X }); rewind(R.b || 0, { p: 'client', id: c.id, s: 'dir', done: 1 }, 1);
 }
 /* a new direction changes the diet that runs only when it has to do with food */
 const FOOD = ['way', 'goal', 'meals', 'kcal', 'prot', 'whey', 'budget'], dirDiet = (a, dir, was) => FOOD.some(k => dir[k] !== 'auto' || was[k] !== 'auto') || [dir, was].some(x => x.fyes.length || x.fno.length) || JSON.stringify(K.womanOf(a, dir)) !== JSON.stringify(K.womanOf(a, was));
-/* "the plan is ready": its own route (done), so back from the plan or the diet comes here again and not to the form. It is always made from what is true now:
-   a draft that waits, a plan that was sent since the direction, or the plan that simply goes on */
+/* step 4, "the plan is ready": its own route (done), so back from the plan or the diet comes here again and not to the form. It is always made from what is true now:
+   a draft that waits, a plan that was sent since the direction, or the plan that simply goes on. The button below is always the next thing to do: check the workout, check the diet, send.
+   wk = came from the check-in of the week */
 function ready(c, ctx) {
-  const { cur, X, L } = ctx, dirAt = T.dirOf(c).at, me = { p: 'client', id: c.id }, to = s => ({ ...me, s }), D = waiting(c, cur, X), due = planDue(cur, L), sent = v => !!(v && v.sentAt >= dirAt), has = v => tr('Client ke paas hai, {0} se', K.dts(v.sentAt));
-  let tp = D.tp && (due || D.tp.at >= dirAt) ? D.tp.v : null, dp = D.dp && (!X.cur || D.dp.at >= dirAt) ? D.dp.v : null, none = false;
-  if (!tp && due && !sent(cur)) { const B = buildTrain(c, ctx); if (B.f.n > 0) tp = B.v; else none = true; }   /* no draft left: the plan page makes it again when it opens */
-  if (c.note.skipDiet) dp = null; else if (!dp && !X.cur) dp = buildDiet(c, X, L).v;
-  const redo = !tp && !none && cur && !sent(cur), left = tp || dp || !(sent(cur) || sent(X.cur));
-  page(`${head(tr('Plan taiyaar hai'))}${left ? `<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${tr('Ab sirf check karke bhejo')}</b></span></div>` : ''}<div class="box">${tp ? row('lift', esc(tp.name), tr('{0} din · check karo', tp.days.filter(x => !x.rest).length), 'tp', { cls: 'gold' }) : sent(cur) ? row('lift', esc(cur.name), has(cur), 'tp') : row('lift', 'Training plan', none ? tr('Client agle hafte free nahi hai') : tr('Client ke paas {0} tak ka plan hai. Ye direction uske baad lagegi.', K.dts(S.planLast(cur))), 'tp')}${dp ? row('food', esc(dp.name), tr('{0} meals · check karo', dp.meals.length), 'dp', { cls: 'gold' }) : sent(X.cur) ? row('food', esc(X.cur.name), has(X.cur), 'dp') : row('food', 'Diet plan', c.note.skipDiet ? tr('Zaroorat nahi') : tr('Jo chal rahi hai wahi rahegi'), 'dp')}</div>${redo ? `<button class="btn wide gold" type="button" data-a="redo">${ic('ai')}${tr('Is hafte ka plan bhi abhi badlo')}</button>` : ''}<button class="lk" type="button" data-a="ed">${tr('Direction badlo')}</button>`,
-    { redo: (i, b) => busy(b, async () => { if (await redoWeek(c, ctx)) go(to('train')); }), tp: () => go(to('train')), dp: () => go(to('diet')), ed: () => { swap(to('dir')); scrollTo(0, 0); } }); bar('');
+  const { cur, X, L } = ctx, dirAt = T.dirOf(c).at || 0, me = { p: 'client', id: c.id }, to = s => ({ ...me, s, fl: 1, ...(R.wk ? { wk: 1 } : {}) }), due = planDue(cur, L), B = due ? autoTrain(c, ctx) : null, N = autoDiet(c, X, L), D = waiting(c, cur, X), sent = v => !!(v && v.sentAt >= dirAt), has = v => tr('Client ke paas hai, {0} se', K.dts(v.sentAt));
+  let tp = D.tp && (due || D.tp.at >= dirAt) ? D.tp.v : null, dp = D.dp && (!X.cur || D.dp.at >= dirAt) ? D.dp.v : null, none = false, ask = [];
+  if (due) { if (!tp && B.f.n > 0) tp = B.v; else if (!tp) none = true; if (tp) ask = T.askPlan(B.f, c.pt.a, L); }
+  if (c.note.skipDiet) dp = null; else if (!dp && !X.cur) dp = N.v;
+  const redo = !tp && !none && cur && !sent(cur) && !R.wk, news = !dp && X.cur && !c.note.skipDiet ? dietNews(c, X, L) : null, ok = { tp: !!(tp && D.tp && D.tp.ok && (!B || D.tp.ok === B.key)), dp: !!(dp && D.dp && D.dp.ok && D.dp.ok === N.key) }, next = tp && !ok.tp ? 'tp' : dp && !ok.dp ? 'dp' : '', left = tp || dp;
+  const wait = (k, i, v, t) => row(ok[k] ? 'ok' : i, esc(v.name), `${t} · ${ok[k] ? tr('dekh liya') : tr('check karo')}`, k, { cls: ok[k] ? 'okr' : 'gold' });
+  /* every other way to make this plan stands under it: open while it waits, folded when nothing waits */
+  const Y = ways(c, ctx, due, to), way = (k, open) => { const L = `<div class="chips sm">${Y[k].map(([i, t], n) => `<button type="button" data-a="way" data-i="${k}:${n}">${ic(i)}${t}</button>`).join('')}</div>`; return open ? `<div class="ways"><p class="hint">${tr('Ya aise banao:')}</p>${L}</div>` : `<details class="ways"><summary>${tr('Badalna hai?')}</summary>${L}</details>`; };
+  page(`${head(left ? tr('Plan taiyaar hai') : tr('Plan'))}${R.wk ? steps(WSTEPS(), left ? 1 : 2, () => true) : steps(STEPS(), left ? 3 : 4, k => k < 3)}
+    ${left ? '' : `<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${tr('Abhi bhejne ko kuch baaki nahi')}</b></span></div>`}${left && ask.length ? `<div class="alarm am"><i>${ic('warn')}</i><span><b>${tr('Ye aap dekho')}</b>${ask.map(esc).join('<br>')}</span></div>` : ''}
+    <div class="box pw">${tp ? wait('tp', 'lift', tp, tr('{0} din', tp.days.filter(x => !x.rest).length)) : none ? row('lift', 'Training plan', tr('Client agle hafte free nahi hai'), 'tp') : sent(cur) ? row('lift', esc(cur.name), has(cur), 'tp') : row('lift', 'Training plan', tr('Client ke paas {0} tak ka plan hai. Ye direction uske baad lagegi.', K.dts(S.planLast(cur))), 'tp')}${way('tp', tp && !ok.tp || none || redo)}</div><div class="box pw">${dp ? wait('dp', 'food', dp, `${dp.meals.length} meals`) : news && news.move.by ? row('food', tr('Diet badalni chahiye'), esc(news.move.why), 'dp', { cls: 'gold' }) : c.note.skipDiet ? row('food', 'Diet plan', tr('Zaroorat nahi'), 'dp') : dirAt && !R.wk && !sent(X.cur) ? row('food', 'Diet plan', tr('Jo chal rahi hai wahi rahegi'), 'dp') : row('food', esc(X.cur.name || 'Diet plan'), has(X.cur), 'dp')}${way('dp', dp && !ok.dp || news && news.move.by)}</div>
+    ${left ? `<p class="note c">${tr('Client ko kuch nahi dikhega jab tak aap bhejoge nahi.')}</p>` : ''}${R.wk ? '' : `<button class="lk" type="button" data-a="st" data-i="2">${tr('Direction badlo')}</button>`}`,
+    { st: k => R.wk ? back() : toStep(c, +k), way: (i, b) => { const [k, n] = i.split(':'); busy(b, () => Y[k][+n][2]()); }, tp: () => go(to('train')), dp: () => go(to('diet')), send: (i, b) => sendAll(c, { cur, X, tp: !!tp, dp: !!dp }, b), out: () => leave(R.wk ? 2 : 1) });
+  bar(`<div class="sb fb">${next ? `<button class="btn wide gold" type="button" data-a="${next}">${tr('Aage: {0}', next === 'tp' ? tr('workout check karo') : tr('diet check karo'))}</button>` : left ? `<button class="btn wide" type="button" data-a="send">${ic('send')}${tp && dp ? tr('Dono client ko bhejo') : tp ? tr('Workout client ko bhejo') : tr('Diet client ko bhejo')}</button>` : `<button class="btn wide alt" type="button" data-a="out">${tr('Ho gaya')}</button>`}</div>`);
 }
 function exPick(cb) {
   const list = q => exFind(q, 'All').slice(0, 60).map(r => `<button type="button" class="row ex" data-p="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(K.partsOf(r).join(', '))} · ${esc(r.equip)}</small></span></button>`).join('') || `<p class="note">${tr('Kuch nahi mila.')}</p>`, s = sheet(`<h2>${tr('Exercise chuno')}</h2><label class="find">${ic('search')}<input id="eQ" type="search" placeholder="${tr('Naam se dhoondo')}" autocomplete="off"></label><div class="plist" id="eL">${list('')}</div>`, { cls: 'tall' });

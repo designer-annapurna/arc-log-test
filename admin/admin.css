@@ -178,3 +178,9 @@ body:has(.hero) #top{color:#fff;background:linear-gradient(rgba(5,8,13,.6),trans
 .why summary svg{width:20px;height:20px}
 .why ul{margin:0;padding:0 18px 14px 34px}
 .why li{margin-top:5px;font-size:15px}
+/* the guided flow: steps on top, one button below, a day or a meal opens under its row */
+.fs{display:flex;gap:5px;margin:2px 0 14px;padding:0;list-style:none}.fs li{flex:1;min-width:0}.fs button{display:flex;flex-direction:column;justify-content:flex-start;width:100%;min-height:44px;padding:6px 0 0;text-align:center;font-size:12.5px;line-height:1.2;font-weight:600;color:var(--mute)}.fs i{flex:none;height:6px;margin-bottom:6px;border-radius:9px;background:var(--sf2)}.fs .d i{background:var(--ok)}.fs .d button{color:var(--ont)}.fs .n i{background:var(--gb)}.fs .n button{color:var(--gont)}
+.fb .rb{flex:none}.sb.fb .btn{margin:0;min-width:0;padding-left:16px;padding-right:16px}
+.row[aria-expanded=true]{background:var(--sf2)}.row .go{transition:transform .2s var(--ease)}.row[aria-expanded=true] .go{transform:rotate(90deg)}
+.opn{padding:2px 14px 12px;background:var(--sf2)}.opn+.row{box-shadow:none}.opn .box{margin-top:14px}.opn .tg,.opn .in,.opn .seg{background:var(--sf)}.opn .lks{margin-top:10px}.opn .nx{color:var(--gont)}
+.row.okr .ri{background:var(--ok);color:var(--on)}.pw+.pw{margin-top:12px}.pw .row .sp>small{white-space:normal}.ways{padding:0 14px 14px}.ways .hint{margin:0}.ways svg{width:17px;height:17px}.ways summary{min-height:40px;display:flex;align-items:center;color:var(--ont);font-weight:600;font-size:15px;cursor:pointer;list-style:none}.ways summary::-webkit-details-marker{display:none}

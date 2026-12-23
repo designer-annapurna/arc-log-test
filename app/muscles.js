@@ -1,5 +1,5 @@
 /* Arc Log: which muscles an exercise trains, for the weekly muscle map on Progress.
-   One line = main muscle | helping muscles | exercises. A set counts 1 for the main muscle and 0.5 for each helping one.
+   One line = main muscle | helping muscles | exercises. A set counts 1 for the main muscle and 0.25 for each helping one (MW_HELP in app.js).
    Names are the ones the library starts with in app.js (before any renaming there), so a later rename does not break the link.
    A new exercise that is missing here still counts: MUS.of() then goes by its name and its body part.
    Pictures: img/muscles/<muscle>-<front|back>.webp on body-<front|back>.webp, all 522 x 999.

@@ -270,7 +270,7 @@ html[data-theme] .rr-ic{width:40px;height:40px;flex:none;display:grid;place-item
 .mw-stat em{display:block;width:fit-content;margin:6px auto 0;padding:2px 9px;border-radius:999px;background:var(--sf2);color:var(--mute);font-size:12.5px;font-weight:600;font-style:normal}.mw-stat em.up{background:var(--tint);color:var(--ontint)}
 .mw-note{margin:8px 4px 12px}.mw-stat+.card{margin-top:12px}
 .mw-list .h,.mw-prs .h{margin:0 0 8px}
-.mw-list>[data-mus]{display:grid;grid-template-columns:92px 1fr 38px;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.mw-list>[data-mus]{display:grid;grid-template-columns:92px 1fr 46px;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
 .mw-list>[data-mus] i{display:block;height:10px;border-radius:999px;background:var(--sf2);overflow:hidden}.mw-list u{display:block;height:100%;border-radius:999px}
 .mw-list>[data-mus] b{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}
 .mw-list .btn{margin-top:8px}

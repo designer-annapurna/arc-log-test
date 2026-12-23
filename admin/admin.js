@@ -1,11 +1,12 @@
 /* Arc Admin (v200, written from scratch 22 Dec 2026). Three tabs: Aaj (what has to be done), Clients, Paise. Everything else is in Settings.
    A client has one page: on top what to do now, below it one row per job, and each job is its own page.
    data.js = Firebase, coach.js = coaching logic, ui.js = routes, sheets, motion. The pages are here and in coachpages.js. */
-import * as K from './coach.js?v=29967785';
-import * as S from './data.js?v=29967785';
-import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967785';
-import { coachPages, welSheet, forget } from './coachpages.js?v=29967785';
-import { tr, lazy, LANG, setLang } from './lang.js?v=29967785';
+import * as K from './coach.js?v=29967817';
+import * as S from './data.js?v=29967817';
+import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967817';
+import { coachPages, welSheet, forget } from './coachpages.js?v=29967817';
+import { stepOf } from './dirpage.js?v=29967817';
+import { tr, lazy, LANG, setLang } from './lang.js?v=29967817';
 const { D, nameOf, ownName, group, left, isPT, hasReq, fmtPh, why, ls } = S, { esc, dt, dts, dtt, DAY, now, ymdA } = K;
 const view = $('view');
 export const APP = S.APP;
@@ -46,7 +47,7 @@ let turn = 0;
 /* page = fills the view and returns its functions. here() = this page is still the open one (after waiting for data) */
 export function page(html, act = {}, input = null) { view.innerHTML = html; ACT = act; IN = input; }
 export const bar = html => { const b = $('bar'); b.hidden = !html; b.innerHTML = html || ''; document.body.classList.toggle('hasbar', !!html); };
-$('bar').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) { const f = ACT[b.dataset.a]; if (f) f(b.dataset.i, b, e); } });
+$('bar').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && performance.now() - moved.t > 350) {   /* a double tap on "next" is one step */ const f = ACT[b.dataset.a]; if (f) f(b.dataset.i, b, e); } });
 
 export function draw(dir = 0) {
   if (!D.user || !ready) return; const t = ++turn, here = () => t === turn, root = ['today', 'clients', 'money'].includes(R.p);
@@ -70,7 +71,7 @@ function dayRing(J) {
 const allJobs = () => D.cl.filter(c => c.status !== 'deleted').flatMap(c => S.jobs(c)).sort((a, b) => a.rank - b.rank || nameOf(a.c).localeCompare(nameOf(b.c)));
 const VERB = { approve: 'Approve', ptreq: 'Dekho', week: 'Kholo', dir: 'Kholo', train: 'Kholo', diet: 'Kholo', renew: 'Badhao' };
 const REMIND = { form: c => `Namaste ${first(c.name)}! Arc Log app me PT tab kholke apna assessment form bhar do. Usi se aapka plan banega.`, ci: c => `Namaste ${first(c.name)}! Is Sunday ka check-in abhi baaki hai. Arc Log app me PT tab kholo, 2 minute lagenge. Usi se agle hafte ka plan banega.`, renew: c => `Namaste ${first(c.name)}! Aapka Arc Log plan ${c.exp && c.exp < now() ? 'khatam ho gaya hai' : dts(c.exp) + ' ko khatam ho raha hai'}. Aage continue karna hai to bata do.` };
-export function doJob(j) { const c = j.c; ({ approve: () => planSheet(c), renew: () => planSheet(c), ptreq: () => ptAsk(c), week: () => go({ p: 'client', id: c.id, s: 'week', w: j.w }), dir: () => go({ p: 'client', id: c.id, s: 'dir' }), train: () => go({ p: 'client', id: c.id, s: 'train' }), diet: () => go({ p: 'client', id: c.id, s: 'diet' }) })[j.k](); }
+export function doJob(j) { const c = j.c; ({ approve: () => planSheet(c), renew: () => planSheet(c), ptreq: () => ptAsk(c), week: () => go({ p: 'client', id: c.id, s: 'week', w: j.w }), dir: () => go({ p: 'client', id: c.id, s: 'dir' }), train: () => go({ p: 'client', id: c.id, s: 'dir', done: 1 }), diet: () => go(c.note.dir && c.note.dir.at ? { p: 'client', id: c.id, s: 'dir', done: 1 } : { p: 'client', id: c.id, s: 'diet' }) })[j.k](); }
 const jobCard = (j, i, who = true) => { const wa = REMIND[j.k] && j.c.phone, body = `${who ? face(j.c) : ''}<span class="sp">${who ? `<b>${esc(nameOf(j.c))}</b>${ownLine(j.c)}` : ''}<span class="jt">${esc(j.t)}</span><small>${esc(j.s)}</small></span>`;
   const wb = wa ? `<a class="rb wa" href="${waLink(j.c, REMIND[j.k](j.c))}" target="_blank" rel="noopener" aria-label="${tr('{0} ko WhatsApp par yaad dilao', esc(nameOf(j.c)))}">${ic('wa')}</a>` : '';
   return j.sec === 'wait' ? `<div class="job wait"><button class="jb" type="button" data-a="open" data-i="${esc(j.c.id)}">${body}</button>${wb}</div>`
@@ -139,7 +140,7 @@ function vClient(here, dir) {
     ${J.length ? `<h2 class="sh">${tr('Abhi karna hai')}</h2><div class="jobs">${J.map((j, i) => jobCard(j, i, false)).join('')}</div>` : ''}
     ${pt ? `<h2 class="sh">Coaching</h2><div class="box">
       ${row('cal', tr('Hafte ka check-in'), !a ? tr('Form ke baad shuru hoga') : !q ? '…' : last ? `Last: Sunday ${K.dayId(last.id)}${q.rp.has(last.id) ? tr(' · report bheji') : ''}` : tr('Abhi koi check-in nahi'), 'week', { cls: 'gold' })}
-      ${a ? row('form', tr('Meri direction'), c.note.dir && c.note.dir.at ? tr('{0} ko di', dts(c.note.dir.at)) : tr('Client ka form dekho, batao kaise train karna hai'), 'dir', { cls: 'gold' }) : ''}
+      ${a ? row('form', tr('Meri direction'), stepOf(c) > 1 ? tr('Step {0} par ruke the, wahin se khulega', stepOf(c)) : c.note.dir && c.note.dir.at ? tr('{0} ko di', dts(c.note.dir.at)) : tr('Client ka form dekho, batao kaise train karna hai'), 'dir', { cls: 'gold' }) : ''}
       ${row('lift', 'Training plan', !q ? (a ? '…' : tr('Form ke baad banao')) : q.tp ? `${tr('{0} · {1} tak', esc(q.tp.name || 'Plan'), dts(end))}` : tr('Abhi nahi bheja'), 'train', { cls: 'gold' })}
       ${row('food', 'Diet plan', !q ? (a ? '…' : tr('Form ke baad banao')) : q.dp ? `${q.dp.tg.kcal} kcal · ${q.dp.meals.length} meals` : c.note.skipDiet ? tr('Zaroorat nahi') : tr('Abhi nahi bheji'), 'diet', { cls: 'gold' })}</div>` : ''}
     ${g !== 'pending' || a ? `<h2 class="sh">${tr('Dekho')}</h2><div class="box">${g !== 'pending' ? row('clock', 'Workouts', q ? (q.days.length ? `${tr('Is hafte {0} din', q.days.length)}` : tr('Is hafte abhi koi nahi')) : tr('Kab, kya, kitna kiya'), 'wk') : ''}${a ? row('body', tr('Weight aur body'), `${tr('{0} kg se shuru · target {1} kg', K.k1(a.weightKg), K.k1(a.targetKg))}`, 'body') + row('form', tr('Uske form'), c.pt.submittedAt ? tr('Assessment aur diet form') : '', 'form') : ''}</div>` : ''}

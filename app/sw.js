@@ -2,8 +2,8 @@
 // v151: a weak connection must not keep the app waiting. Pages: network first, but after 3.5 s without an answer the saved copy opens.
 // Files and pictures: the saved copy at once, and a fresh one is fetched behind it for next time (new versions have a new ?v=, so they are never stale).
 // Firebase API calls (googleapis.com) are never cached here.
-const CACHE = 'arctest-app-v29967785', PICS = 'arctest-app-pics';
-const SHELL = ['./', 'index.html', 'imgs.js?v=29967785', 'howto.js?v=29967785', 'howto_en.js?v=29967785', 'i18n.js?v=29967785', 'pdf.js?v=29967785', 'ui.css?v=29967785', 'fx.js?v=29967785', 'story.js?v=29967785', 'muscles.js?v=29967785', 'app.js?v=29967785', 'cloud.js?v=29967785', 'manifest.webmanifest', 'manifest-light.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'arctest-app-v29967817', PICS = 'arctest-app-pics';
+const SHELL = ['./', 'index.html', 'imgs.js?v=29967817', 'howto.js?v=29967817', 'howto_en.js?v=29967817', 'i18n.js?v=29967817', 'pdf.js?v=29967817', 'ui.css?v=29967817', 'fx.js?v=29967817', 'story.js?v=29967817', 'muscles.js?v=29967817', 'app.js?v=29967817', 'cloud.js?v=29967817', 'manifest.webmanifest', 'manifest-light.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('message', e => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('arctest-app-') && k !== CACHE && k !== PICS).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

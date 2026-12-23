@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29967785';
+import { tr } from './lang.js?v=29967817';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -247,24 +247,66 @@ export function tpNextStart(cur) {
   const e = new Date((cur.start || nextMon()) + 'T00:00:00'); e.setDate(e.getDate() + (+cur.weeks || 1) * 7);
   const t = new Date(); t.setHours(0, 0, 0, 0); return e.getTime() >= t.getTime() ? ymdT(e) : nextMon();
 }
-/* Indian food list: [name, group, unit, kcal, protein, carbs, fat, usual qty]; values per 100 for g / ml, else per 1 unit. Approximate. */
+/* More common Indian food (owner, 24 Dec 2026), after FOODS: the same fields and at the end what is in it, for allergies and dislikes ("pyaz" only where it cannot be left out).
+   The numbers are home recipes added up from the Indian Food Composition Tables 2017: change them in arc-log-dev dev/foods_src.mjs, never here by hand */
+const FOODS2 = [
+  ['Paneer tikka', 'Gym', 'g', 261, 16.5, 2, 20.5, 100, 'paneer dahi shimla'], ['Chicken tikka', 'Gym', 'g', 188, 29, 0.7, 7, 150, 'dahi'], ['Chicken salad', 'Gym', 'katori', 191, 32, 3.5, 4.5, 1, 'tamatar dahi'], ['Sprouts salad', 'Gym', 'katori', 72, 6, 11.5, 0.6, 1, 'moong tamatar'],
+  ['Paneer sandwich (brown bread)', 'Gym', 'piece', 277, 14.5, 28, 11.5, 1, 'gehun paneer tamatar'], ['Chicken sandwich (brown bread)', 'Gym', 'piece', 279, 28.5, 27.5, 5, 1, 'gehun dahi'], ['Egg sandwich (2 eggs, brown bread)', 'Gym', 'piece', 316, 19, 27.5, 13.5, 1, 'gehun anda tamatar'],
+  ['Paneer roll (atta)', 'Gym', 'piece', 326, 15.5, 27, 17, 1, 'gehun paneer shimla'], ['Chicken roll (atta)', 'Gym', 'piece', 299, 29.5, 26, 7.5, 1, 'gehun shimla'], ['Egg roll (2 eggs, atta)', 'Gym', 'piece', 308, 17, 26.5, 14, 1, 'gehun anda'],
+  ['Moong chilla (paneer stuffed)', 'Gym', 'piece', 176, 11, 15, 7.5, 2, 'moong dal paneer'], ['Oats besan chilla', 'Gym', 'piece', 140, 6.5, 19, 4.5, 2, 'oats besan chana dahi'], ['Overnight oats (dahi, kela)', 'Gym', 'katori', 270, 11, 41, 6.5, 1, 'oats dahi kela'],
+  ['Soya pulao', 'Gym', 'plate', 343, 19, 53.5, 5.5, 1, 'chawal soya matar'], ['Chicken pulao', 'Gym', 'plate', 414, 33, 48.5, 8.5, 1, 'chawal'], ['Banana shake (no sugar)', 'Gym', 'glass', 250, 9, 35.5, 8, 1, 'doodh kela'], ['Peanut butter banana shake', 'Gym', 'glass', 345, 13, 38.5, 16, 1, 'doodh kela peanut'],
+  ['Oats banana shake', 'Gym', 'glass', 346, 14, 50.5, 10, 1, 'doodh oats kela'], ['Sattu shake (doodh)', 'Gym', 'glass', 249, 14.5, 26.5, 9, 1, 'doodh sattu chana'],
+  ['Tandoori roti', 'Anaaj', 'piece', 144, 5, 29, 0.7, 1, 'gehun'], ['Missi roti', 'Anaaj', 'piece', 135, 6, 21.5, 2.5, 2, 'gehun besan chana'], ['Makki roti', 'Anaaj', 'piece', 143, 3.5, 26, 2.5, 2, 'corn'], ['Ragi roti', 'Anaaj', 'piece', 121, 2.5, 23.5, 1.5, 2, 'ragi'],
+  ['Rajgira roti (vrat)', 'Anaaj', 'piece', 123, 4, 20, 2.5, 2, 'aloo'], ['Kuttu roti (vrat)', 'Anaaj', 'piece', 125, 2.5, 27, 1.5, 2, 'aloo'], ['Methi thepla', 'Anaaj', 'piece', 127, 4, 18, 4, 2, 'gehun besan chana methi dahi'], ['Gobi paratha', 'Anaaj', 'piece', 191, 5, 26.5, 7, 1, 'gehun gobhi'],
+  ['Mooli paratha', 'Anaaj', 'piece', 195, 4.5, 28.5, 6.5, 1, 'gehun mooli'], ['Methi paratha', 'Anaaj', 'piece', 182, 5, 26, 6, 1, 'gehun methi'], ['Sattu paratha', 'Anaaj', 'piece', 264, 10, 39, 7, 1, 'gehun sattu chana'], ['Dal paratha', 'Anaaj', 'piece', 232, 8, 34, 6.5, 1, 'gehun chana dal'],
+  ['Litti (sattu)', 'Anaaj', 'piece', 192, 7.5, 29.5, 4.5, 2, 'gehun sattu chana ghee'], ['Matar pulao', 'Anaaj', 'plate', 315, 8.5, 54.5, 6.5, 1, 'chawal matar'], ['Veg pulao', 'Anaaj', 'plate', 306, 7, 53, 6.5, 1, 'chawal matar gajar beans'], ['Lemon rice', 'Anaaj', 'plate', 324, 8, 50.5, 9.5, 1, 'chawal peanut chana dal'], ['Curd rice / dahi chawal', 'Anaaj', 'plate', 295, 8.5, 46, 8, 1, 'chawal dahi'],
+  ['Bisi bele bath', 'Anaaj', 'plate', 314, 11.5, 52, 6, 1, 'chawal toor dal beans gajar matar ghee'], ['Millet kutki / kodo (cooked)', 'Anaaj', 'g', 114, 3.5, 21.5, 1.5, 150, ''], ['Masala khichdi (veg)', 'Anaaj', 'katori', 200, 8, 33, 3.5, 2, 'chawal moong dal gajar matar gobhi tamatar'],
+  ['Bajra khichdi', 'Anaaj', 'katori', 183, 7.5, 27, 5, 2, 'bajra moong dal ghee'], ['Sabudana khichdi (vrat)', 'Anaaj', 'plate', 329, 4, 55.5, 11, 1, 'sabudana peanut aloo'], ['Murmura (dry)', 'Anaaj', 'g', 362, 7.5, 77.5, 1.5, 30, 'chawal'],
+  ['Uttapam (pyaz, tamatar)', 'Nashta', 'piece', 189, 5.5, 33, 3.5, 2, 'chawal urad dal tamatar pyaz'], ['Ragi dosa', 'Nashta', 'piece', 152, 4, 25, 3.5, 2, 'ragi chawal urad dal'], ['Moong dosa / pesarattu', 'Nashta', 'piece', 139, 7.5, 18.5, 3.5, 2, 'moong chawal'],
+  ['Rava idli', 'Nashta', 'piece', 85, 2.5, 14.5, 1.5, 3, 'suji gehun dahi'], ['Ragi idli', 'Nashta', 'piece', 56, 2, 11, 0.3, 3, 'ragi chawal urad dal'], ['Appam', 'Nashta', 'piece', 133, 2.5, 22.5, 3.5, 2, 'chawal nariyal'], ['Puttu', 'Nashta', 'piece', 257, 5, 44, 6.5, 1, 'chawal nariyal'],
+  ['Ven pongal', 'Nashta', 'plate', 295, 9.5, 45, 8, 1, 'chawal moong dal kaju ghee'], ['Veg daliya', 'Nashta', 'plate', 282, 11, 44, 6, 1, 'daliya gehun moong dal gajar matar beans'],
+  ['Seviyan upma', 'Nashta', 'plate', 255, 7, 41, 6.5, 1, 'gehun gajar matar'], ['Masala oats (veg)', 'Nashta', 'plate', 243, 10, 34.5, 7.5, 1, 'oats gajar matar tamatar'], ['Ragi porridge (doodh)', 'Nashta', 'katori', 167, 6.5, 24, 5, 1, 'ragi doodh'],
+  ['Thalipeeth', 'Nashta', 'piece', 230, 7, 34, 7, 1, 'jowar bajra besan chana gehun pyaz'], ['Handvo', 'Nashta', 'piece', 182, 6.5, 24.5, 6, 2, 'chawal toor dal chana lauki dahi til'], ['Aloo poha', 'Nashta', 'plate', 301, 6.5, 47.5, 9, 1, 'poha aloo peanut'],
+  ['Moong dal (cooked)', 'Dal', 'katori', 145, 8.5, 19, 3.5, 1, 'moong dal tamatar'], ['Masoor dal (cooked)', 'Dal', 'katori', 151, 9, 20.5, 3.5, 1, 'masoor dal tamatar'], ['Toor / arhar dal (cooked)', 'Dal', 'katori', 147, 8, 20, 3.5, 1, 'toor dal tamatar'],
+  ['Chana dal (cooked)', 'Dal', 'katori', 156, 8.5, 18.5, 5, 1, 'chana dal tamatar'], ['Urad dal (cooked)', 'Dal', 'katori', 144, 8, 18.5, 3.5, 1, 'urad dal tamatar'], ['Dal palak', 'Dal', 'katori', 144, 8, 18, 4, 1, 'toor dal palak tamatar'], ['Lauki chana dal', 'Dal', 'katori', 137, 7, 16, 4.5, 1, 'chana dal lauki tamatar'],
+  ['Kulthi dal (cooked)', 'Dal', 'katori', 145, 7.5, 20.5, 3, 1, 'kulthi dal tamatar'], ['Lobia curry', 'Dal', 'katori', 178, 9, 24, 4.5, 1, 'tamatar lobia'], ['Matki usal', 'Dal', 'katori', 174, 8.5, 23.5, 5, 1, 'tamatar matki'],
+  ['Kala chana curry', 'Dal', 'katori', 171, 8.5, 19.5, 6, 1, 'tamatar chana'], ['Ghugni / safed matar', 'Dal', 'katori', 178, 9, 23.5, 5, 1, 'tamatar matar pyaz'], ['Kadhi (besan, dahi)', 'Dal', 'katori', 136, 5.5, 10.5, 7.5, 1, 'besan chana dahi'], ['Rasam', 'Dal', 'katori', 54, 1.5, 6.5, 2, 1, 'toor dal tamatar'],
+  ['Sattu (powder)', 'Dal', 'g', 348, 23, 49.5, 5.5, 40, 'sattu chana'],
+  ['Soya doodh / soy milk', 'Doodh', 'ml', 38, 3.5, 1.5, 2, 250, 'soya'], ['Haldi doodh (no sugar)', 'Doodh', 'glass', 116, 6, 9.5, 6, 1, 'doodh'], ['Lassi (salted)', 'Doodh', 'glass', 90, 4.5, 7, 4.5, 1, 'dahi'], ['Hung curd / chakka dahi', 'Doodh', 'g', 110, 6.5, 6, 6.5, 100, 'dahi'],
+  ['Egg bhurji (2 eggs)', 'Non-veg', 'piece', 206, 13, 4, 14.5, 1, 'anda tamatar'], ['Egg curry (2 eggs)', 'Non-veg', 'katori', 225, 13.5, 6, 16, 1, 'anda tamatar'], ['Chicken keema', 'Non-veg', 'katori', 241, 24.5, 4, 14, 1, 'tamatar'], ['Chicken stew (nariyal)', 'Non-veg', 'katori', 259, 21, 7, 16.5, 1, 'aloo gajar nariyal'],
+  ['Mutton keema', 'Non-veg', 'katori', 225, 23, 4, 13, 1, 'tamatar'], ['Fish tawa fry (rohu)', 'Non-veg', 'g', 167, 23.5, 0, 8, 150, ''], ['Bangda / mackerel fish curry', 'Non-veg', 'katori', 194, 24.5, 2, 9.5, 1, 'nariyal'], ['Prawn curry (jhinga)', 'Non-veg', 'katori', 199, 22, 3.5, 9.5, 1, 'nariyal tamatar'],
+  ['Aloo gobhi', 'Sabzi', 'katori', 116, 3, 12.5, 5.5, 1, 'tamatar aloo gobhi'], ['Aloo matar', 'Sabzi', 'katori', 134, 4.5, 16.5, 5, 1, 'tamatar aloo matar'], ['Aloo methi', 'Sabzi', 'katori', 114, 3.5, 12, 5.5, 1, 'aloo methi'], ['Aloo palak', 'Sabzi', 'katori', 118, 3, 12.5, 6, 1, 'aloo palak'],
+  ['Gobhi sabzi', 'Sabzi', 'katori', 88, 3.5, 5, 5.5, 1, 'tamatar gobhi'], ['Patta gobhi matar', 'Sabzi', 'katori', 89, 3.5, 6.5, 5, 1, 'gobhi matar'], ['Gajar matar', 'Sabzi', 'katori', 112, 4, 11, 5.5, 1, 'gajar matar'], ['Baingan bharta', 'Sabzi', 'katori', 109, 3, 8.5, 6.5, 1, 'baingan tamatar pyaz'],
+  ['Karela sabzi', 'Sabzi', 'katori', 92, 2, 6, 6.5, 1, 'karela'], ['Kaddu sabzi', 'Sabzi', 'katori', 80, 1, 6, 5.5, 1, 'kaddu'], ['Tinda sabzi', 'Sabzi', 'katori', 76, 2, 4.5, 5.5, 1, 'tamatar tinda'], ['Parwal sabzi', 'Sabzi', 'katori', 101, 2, 8.5, 6.5, 1, 'parwal aloo'],
+  ['Beans poriyal (nariyal)', 'Sabzi', 'katori', 94, 3, 4, 7.5, 1, 'beans nariyal'], ['Cabbage thoran (nariyal)', 'Sabzi', 'katori', 102, 2, 4.5, 8, 1, 'gobhi nariyal'], ['Avial', 'Sabzi', 'katori', 139, 3, 10.5, 9, 1, 'kela gajar beans kaddu nariyal dahi'],
+  ['Shimla mirch aloo', 'Sabzi', 'katori', 102, 2, 10.5, 5.5, 1, 'shimla aloo'], ['Gwar phali sabzi', 'Sabzi', 'katori', 92, 4, 6, 5.5, 1, 'gwar tamatar'], ['Kathal sabzi', 'Sabzi', 'katori', 108, 3, 6.5, 7.5, 1, 'tamatar kathal'], ['Arbi sabzi', 'Sabzi', 'katori', 152, 3.5, 19.5, 6, 1, 'arbi'],
+  ['Sarson saag', 'Sabzi', 'katori', 131, 6.5, 8.5, 7, 1, 'sarson palak corn ghee'], ['Mushroom matar', 'Sabzi', 'katori', 115, 7, 9, 5.5, 1, 'tamatar mushroom matar'], ['Soya bhurji', 'Sabzi', 'katori', 165, 16, 13, 5.5, 1, 'soya tamatar'], ['Tofu bhurji', 'Sabzi', 'katori', 149, 11, 5, 10.5, 1, 'soya tamatar'],
+  ['Matar paneer', 'Sabzi', 'katori', 221, 12.5, 7.5, 15.5, 1, 'tamatar paneer matar'], ['Kadhai paneer', 'Sabzi', 'katori', 241, 12, 5.5, 18.5, 1, 'paneer shimla tamatar pyaz'], ['Nashpati / pear', 'Fal', 'piece', 57, 0.6, 12, 0.5, 1, ''], ['Chikoo / sapota', 'Fal', 'piece', 58, 0.7, 11, 1, 1, ''], ['Ananas / pineapple', 'Fal', 'g', 43, 0.5, 9.5, 0.2, 150, ''], ['Mausambi / sweet lime', 'Fal', 'piece', 41, 1, 8, 0.3, 1, ''], ['Litchi', 'Fal', 'piece', 5, 0.1, 1.1, 0, 8, ''],
+  ['Jamun', 'Fal', 'g', 56, 0.8, 12.5, 0.2, 100, ''], ['Amla', 'Fal', 'piece', 10, 0.1, 1.8, 0.1, 1, ''], ['Aloo bukhara / plum', 'Fal', 'piece', 34, 0.4, 7.5, 0.2, 2, ''], ['Kharbuja / musk melon', 'Fal', 'g', 23, 0.4, 4, 0.3, 200, ''], ['Sitaphal / custard apple', 'Fal', 'piece', 99, 1.5, 20.5, 0.7, 1, ''],
+  ['Strawberry', 'Fal', 'g', 25, 1, 3.5, 0.6, 150, ''], ['Ber', 'Fal', 'g', 49, 1.5, 9.5, 0.3, 100, ''], ['Kiwi', 'Fal', 'piece', 33, 0.6, 6.5, 0.7, 1, ''], ['Kathal pakka / jackfruit', 'Fal', 'g', 72, 2.5, 14, 0.1, 100, 'kathal'], ['Kishmish / raisins', 'Fal', 'g', 297, 3, 69, 0.3, 15, ''],
+  ['Pista', 'Nuts', 'g', 539, 23.5, 16, 42.5, 15, 'pista'], ['Til / sesame seeds', 'Nuts', 'tbsp', 47, 2, 1, 3.9, 1, 'til'], ['Kaddu beej / pumpkin seeds', 'Nuts', 'tbsp', 57, 2.4, 1.5, 4.6, 1, ''], ['Surajmukhi beej / sunflower seeds', 'Nuts', 'tbsp', 53, 2.1, 0.6, 4.7, 1, ''],
+  ['Nariyal / coconut (fresh)', 'Nuts', 'g', 409, 4, 6.5, 41.5, 20, 'nariyal'],
+  ['Bhutta / corn (boiled)', 'Snacks', 'g', 97, 4, 16.5, 1.5, 100, 'corn'], ['Chana chaat', 'Snacks', 'katori', 133, 8, 19.5, 2, 1, 'chana tamatar pyaz'], ['Bhel (murmura, no sev)', 'Snacks', 'plate', 195, 5.5, 32, 4.5, 1, 'chawal peanut aloo tamatar pyaz'], ['Khakhra', 'Snacks', 'piece', 78, 2, 13, 2, 2, 'gehun'],
+  ['Hari chutney (dhaniya, pudina)', 'Snacks', 'tbsp', 4, 0.4, 0.2, 0.1, 1, ''], ['Nariyal chutney', 'Snacks', 'tbsp', 48, 0.8, 1.5, 4.3, 2, 'nariyal chana dal'],
+  ['Peanut chutney', 'Snacks', 'tbsp', 46, 1.9, 1.4, 3.7, 2, 'peanut'], ['Sattu drink (no sugar)', 'Drinks', 'glass', 124, 8, 18, 2, 1, 'sattu chana'], ['Nimbu paani (no sugar)', 'Drinks', 'glass', 5, 0.1, 1, 0, 1, '']
+];
+/* Only healthy food (owner, 24 Dec: he makes diets from this list): nothing fried, no sweets, sugar, maida, biscuits, namkeen or pickles. A diet with a food that is no longer here keeps it with its own numbers.
+   Indian food list: [name, group, unit, kcal, protein, carbs, fat, usual qty]; values per 100 for g / ml, else per 1 unit. Approximate. */
 export const FOODS = [
   ['Roti (atta, plain)', 'Anaaj', 'piece', 85, 3, 18, 0.5, 2], ['Roti (ghee laga)', 'Anaaj', 'piece', 120, 3, 18, 4.5, 2], ['Bajra / jowar roti', 'Anaaj', 'piece', 110, 3, 21, 1.5, 2],
   ['Paratha (plain)', 'Anaaj', 'piece', 180, 4, 25, 7, 1], ['Aloo paratha', 'Anaaj', 'piece', 260, 6, 36, 10, 1], ['Paneer paratha', 'Anaaj', 'piece', 290, 11, 30, 13, 1],
   ['Chawal (white, cooked)', 'Anaaj', 'g', 130, 2.7, 28, 0.3, 150], ['Brown rice (cooked)', 'Anaaj', 'g', 112, 2.6, 23.5, 0.9, 150], ['Jeera rice', 'Anaaj', 'g', 160, 3, 28, 4, 150],
-  ['Khichdi', 'Anaaj', 'katori', 200, 7, 32, 5, 1], ['Poha', 'Nashta', 'plate', 250, 5, 42, 7, 1], ['Upma', 'Nashta', 'plate', 250, 6, 36, 9, 1],
+  ['Khichdi', 'Anaaj', 'katori', 200, 7, 32, 5, 1], ['Poha', 'Nashta', 'plate', 250, 5, 42, 7, 1, 'poha peanut'], ['Upma', 'Nashta', 'plate', 250, 6, 36, 9, 1],
   ['Idli', 'Nashta', 'piece', 58, 2, 12, 0.2, 3], ['Dosa (plain)', 'Nashta', 'piece', 170, 4, 28, 4.5, 1], ['Masala dosa', 'Nashta', 'piece', 300, 6, 42, 12, 1],
   ['Besan chilla', 'Nashta', 'piece', 120, 6, 14, 4, 2], ['Moong dal chilla', 'Nashta', 'piece', 110, 7, 14, 3, 2], ['Dhokla', 'Nashta', 'piece', 40, 1.6, 6.5, 1, 4],
-  ['Oats (dry)', 'Anaaj', 'g', 389, 16.9, 66, 6.9, 40], ['Daliya (dry)', 'Anaaj', 'g', 342, 12, 76, 1.3, 40], ['Muesli (dry)', 'Anaaj', 'g', 380, 10, 66, 8, 40], ['Cornflakes', 'Anaaj', 'g', 380, 7, 84, 0.9, 30],
-  ['Bread (white)', 'Anaaj', 'slice', 70, 2.3, 13, 0.9, 2], ['Bread (brown)', 'Anaaj', 'slice', 75, 3, 13, 1, 2], ['Quinoa (cooked)', 'Anaaj', 'g', 120, 4.4, 21, 1.9, 150],
+  ['Oats (dry)', 'Anaaj', 'g', 389, 16.9, 66, 6.9, 40], ['Daliya (dry)', 'Anaaj', 'g', 342, 12, 76, 1.3, 40], ['Muesli (dry)', 'Anaaj', 'g', 380, 10, 66, 8, 40, 'gehun oats badam kaju kishmish'], ['Bread (brown)', 'Anaaj', 'slice', 75, 3, 13, 1, 2], ['Quinoa (cooked)', 'Anaaj', 'g', 120, 4.4, 21, 1.9, 150],
   ['Aloo (boiled)', 'Anaaj', 'g', 87, 1.9, 20, 0.1, 100], ['Shakarkandi (boiled)', 'Anaaj', 'g', 90, 2, 21, 0.1, 150],
   ['Dal (cooked, tadka)', 'Dal', 'katori', 150, 9, 22, 3, 1], ['Rajma (cooked)', 'Dal', 'katori', 210, 11, 30, 5, 1], ['Chole (cooked)', 'Dal', 'katori', 240, 11, 32, 7, 1],
   ['Sambar', 'Dal', 'katori', 130, 6, 18, 4, 1], ['Kala chana (boiled)', 'Dal', 'g', 160, 9, 27, 2.6, 100], ['Moong sprouts', 'Dal', 'g', 50, 4.5, 8, 0.4, 100],
   ['Soya chunks (dry)', 'Dal', 'g', 345, 52, 33, 0.5, 30], ['Tofu', 'Dal', 'g', 76, 8, 1.9, 4.8, 100], ['Roasted chana', 'Dal', 'g', 370, 20, 58, 5, 30],
   ['Doodh (toned)', 'Doodh', 'ml', 58, 3.1, 4.7, 3, 250], ['Doodh (full cream)', 'Doodh', 'ml', 88, 3.2, 4.8, 6.5, 250], ['Doodh (skimmed)', 'Doodh', 'ml', 35, 3.4, 5, 0.1, 250],
   ['Dahi / curd', 'Doodh', 'g', 60, 3, 4.5, 3, 100], ['Greek yogurt (low fat)', 'Doodh', 'g', 70, 10, 4, 1.5, 100], ['Paneer', 'Doodh', 'g', 265, 18, 1.2, 20.8, 100],
-  ['Paneer (low fat)', 'Doodh', 'g', 200, 24, 4, 9, 100], ['Chaas / buttermilk', 'Doodh', 'glass', 40, 2, 3, 1.5, 1], ['Lassi (meethi)', 'Doodh', 'glass', 220, 7, 32, 7, 1],
-  ['Cheese slice', 'Doodh', 'piece', 60, 3.5, 1, 4.8, 1], ['Raita', 'Doodh', 'katori', 90, 4, 7, 5, 1],
+  ['Paneer (low fat)', 'Doodh', 'g', 200, 24, 4, 9, 100], ['Chaas / buttermilk', 'Doodh', 'glass', 40, 2, 3, 1.5, 1], ['Raita', 'Doodh', 'katori', 90, 4, 7, 5, 1],
   ['Anda (whole, boiled)', 'Non-veg', 'piece', 72, 6.3, 0.4, 4.8, 2], ['Egg white', 'Non-veg', 'piece', 17, 3.6, 0.2, 0.1, 4], ['Omelette (2 eggs)', 'Non-veg', 'piece', 190, 13, 1, 15, 1],
   ['Chicken breast (cooked)', 'Non-veg', 'g', 165, 31, 0, 3.6, 150], ['Chicken curry', 'Non-veg', 'katori', 240, 22, 6, 14, 1], ['Fish (cooked)', 'Non-veg', 'g', 140, 20, 0, 6, 150],
   ['Fish curry', 'Non-veg', 'katori', 200, 20, 5, 11, 1], ['Mutton curry', 'Non-veg', 'katori', 300, 22, 6, 21, 1], ['Tuna (canned, in water)', 'Non-veg', 'g', 116, 26, 0, 1, 100],
@@ -278,14 +320,10 @@ export const FOODS = [
   ['Badam / almond', 'Nuts', 'piece', 7, 0.25, 0.25, 0.6, 10], ['Akhrot / walnut (half)', 'Nuts', 'piece', 13, 0.3, 0.3, 1.3, 4], ['Kaju / cashew', 'Nuts', 'piece', 9, 0.3, 0.5, 0.7, 6],
   ['Peanuts (roasted)', 'Nuts', 'g', 585, 24, 21, 50, 30], ['Peanut butter', 'Nuts', 'tbsp', 95, 4, 3.2, 8, 1], ['Chia seeds', 'Nuts', 'tbsp', 58, 2, 5, 3.7, 1],
   ['Alsi / flax seeds', 'Nuts', 'tbsp', 53, 1.8, 2.9, 4.2, 1], ['Makhana', 'Nuts', 'g', 350, 9.7, 77, 0.1, 25],
-  ['Veg sandwich', 'Snacks', 'piece', 250, 7, 35, 9, 1], ['Samosa', 'Snacks', 'piece', 260, 4, 30, 14, 1], ['Namkeen / bhujia', 'Snacks', 'g', 540, 15, 45, 34, 30],
-  ['Biscuit (Marie)', 'Snacks', 'piece', 22, 0.4, 3.8, 0.5, 4], ['Pav bhaji', 'Snacks', 'plate', 450, 10, 60, 18, 1], ['Maggi (1 pack)', 'Snacks', 'plate', 350, 7, 47, 14, 1], ['Pizza', 'Snacks', 'slice', 270, 11, 33, 10, 2],
-  ['Chai (doodh, cheeni)', 'Drinks', 'cup', 80, 2, 11, 2.5, 1], ['Coffee (doodh, cheeni)', 'Drinks', 'cup', 90, 3, 11, 3, 1], ['Black coffee / green tea', 'Drinks', 'cup', 2, 0.3, 0, 0, 1],
-  ['Nariyal paani', 'Drinks', 'glass', 45, 0.5, 9, 0.5, 1], ['Fresh juice', 'Drinks', 'glass', 110, 1.7, 26, 0.5, 1], ['Cheeni / sugar', 'Drinks', 'tsp', 20, 0, 5, 0, 1],
-  ['Shahad / honey', 'Drinks', 'tsp', 21, 0, 5.7, 0, 1], ['Gud / jaggery', 'Drinks', 'g', 383, 0.4, 98, 0.1, 10],
-  ['Ghee', 'Ghee / oil', 'tsp', 45, 0, 0, 5, 1], ['Oil (any)', 'Ghee / oil', 'tsp', 45, 0, 0, 5, 1], ['Butter', 'Ghee / oil', 'tsp', 36, 0, 0, 4, 1],
-  ['Whey protein', 'Supplement', 'scoop', 120, 24, 3, 1.5, 1]
-].map(([n, g, u, kcal, p, c, f, q]) => ({ n, g, u, m: [kcal, p, c, f], q }));
+  ['Veg sandwich', 'Snacks', 'piece', 250, 7, 35, 9, 1], ['Chai (doodh, no sugar)', 'Drinks', 'cup', 42, 2, 3, 2.4, 1], ['Coffee (doodh, no sugar)', 'Drinks', 'cup', 52, 3, 3.5, 3, 1], ['Black coffee / green tea', 'Drinks', 'cup', 2, 0.3, 0, 0, 1],
+  ['Nariyal paani', 'Drinks', 'glass', 45, 0.5, 9, 0.5, 1], ['Shahad / honey', 'Drinks', 'tsp', 21, 0, 5.7, 0, 1], ['Gud / jaggery', 'Drinks', 'g', 383, 0.4, 98, 0.1, 10],
+  ['Ghee', 'Ghee / oil', 'tsp', 45, 0, 0, 5, 1], ['Oil (any)', 'Ghee / oil', 'tsp', 45, 0, 0, 5, 1], ['Whey protein', 'Supplement', 'scoop', 120, 24, 3, 1.5, 1]
+].concat(FOODS2).map(([n, g, u, kcal, p, c, f, q, has]) => ({ n, g, u, m: [kcal, p, c, f], q, ...(has == null ? {} : { c: has }) })).map((x, i, L) => [x.g === 'Gym' ? -1 : L.findIndex(y => y.g === x.g), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 export const FGROUPS = [...new Set(FOODS.map(x => x.g))], DUNITS = ['piece', 'g', 'ml', 'katori', 'plate', 'glass', 'cup', 'slice', 'tbsp', 'tsp', 'scoop'];
 export const perOf = u => u === 'g' || u === 'ml' ? 100 : 1;
 export const fkey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -329,9 +367,9 @@ export function dpTargets(a, f, dir) {
   return { kcal, p, c, f: ff, floor, fp, way, why: own ? tr('Body ko roz lagbhag {0} kcal chahiye. Aapne {1} kcal chuna hai. Protein {2} g.', Math.round(tdee), own, p) : tr('Body ko roz lagbhag {0} kcal chahiye (BMR {1} × {2}). Weight {3} hai, isliye {4}. Protein {5} g.', Math.round(tdee), Math.round(bmr), act.toFixed(2), way < 0 ? tr('kam karna') : way > 0 ? tr('badhana') : tr('barabar rakhna'), real ? `${real > 0 ? '+' : '−'}${Math.abs(real)}%` : tr('utni hi'), p) };
 }
 /* v101: a sabzi / curry / dal is eaten with roti, rice or something like it, so an option with one needs one of those too */
-export const DP_SIDE = /sabzi|sabji|bhaji|bhurji|curry|kadhi|\bdal\b|rajma|chole|sambar|palak paneer|korma|masala$/i;
-export const DP_BASE = /roti|chapati|phulka|paratha|parantha|chawal|rice|khichdi|idli|dosa|uttapam|appam|chilla|bread|toast|quinoa|\bpav\b|naan|kulcha|puri|poori|thepla|bhakri|biryani|pulao|daliya|millet|bajra|jowar|ragi/i;
-export const dpSide = x => { const fd = foodBy(x.n); if (fd) return (fd.g === 'Sabzi' && !/salad|biryani/i.test(fd.n)) || /curry|^dal |rajma|chole|sambar/i.test(fd.n); return DP_SIDE.test(x.n) && !DP_BASE.test(x.n); };
+export const DP_SIDE = /sabzi|sabji|bhaji|bhurji|curry|kadhi|usal|ghugni|rasam|\bsaag\b|bharta|poriyal|thoran|\bdal\b|rajma|chole|sambar|palak paneer|korma|masala$/i;
+export const DP_BASE = /roti|chapati|phulka|paratha|parantha|chawal|rice|khichdi|idli|dosa|uttapam|appam|chilla|bread|toast|quinoa|\bpav\b|naan|kulcha|puri|poori|thepla|bhakri|biryani|pulao|daliya|millet|bajra|jowar|ragi|litti|pongal|bisi bele|puttu|handvo|khakhra|thalipeeth|seviyan|oats|roll \(/i;
+export const dpSide = x => { const fd = foodBy(x.n); if (fd) return (fd.g === 'Sabzi' && !/salad|biryani/i.test(fd.n)) || /curry|^dal |rajma|chole|sambar/i.test(fd.n) || fd.g === 'Dal' && /\bdal\b|kadhi|usal|ghugni|rasam/i.test(fd.n); return DP_SIDE.test(x.n) && !DP_BASE.test(x.n); };
 export const dpBase = x => DP_BASE.test(x.n) || /pav bhaji|sandwich|pizza|maggi/i.test(x.n);
 export function dpCheck(v) {
   const e = [], tg = v.tg, n = x => x === '' || x == null ? NaN : +x;
@@ -390,6 +428,7 @@ RULES
 - Prefer foods from the list below, written exactly as there, with the unit in [brackets]. For g and ml give grams / ml.
 - A food that is not in the list must have kcal, protein, carbs and fat for that qty.
 - A sabzi, curry or dal is never served alone: the same option must also have roti, chawal / rice, paratha, idli / dosa, chilla or bread with it.
+- Only healthy food: nothing fried, no sweets, sugar, maida, biscuits, namkeen or cold drinks.
 - 1 to 8 meals, max 3 options per meal, max 15 foods per option. Times as HH:MM (24 h).
 
 FOOD LIST (unit in brackets; numbers are for 100 g or 100 ml, else for 1 unit)

@@ -2,7 +2,7 @@
 
    Routes: one object per page, e.g. { p: 'client', id, s: 'week', w }. It lives in history.state as { r: route, n: depth, m: open sheets },
    so the phone's back button always goes exactly one step back: sheet → page → tab → "Aaj" → out. Nothing else touches the history. */
-import { tr } from './lang.js?v=29967785';
+import { tr } from './lang.js?v=29967817';
 export const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -36,6 +36,10 @@ export const moved = { t: 0 };
 export async function go(r) { await closeAll(); if (JSON.stringify(r) === JSON.stringify(R)) return; moved.t = performance.now(); scrolls[depth] = scrollY; depth++; R = r; put('push', r); drawPage(1); scrollTo(0, 0); }
 /* same page, other content (next week, other day): no new step for the back button */
 export function swap(r, dir = 0) { R = r; put('replace', r); drawPage(dir); }
+/* only remember it (a day opened on its page): the page draws itself */
+export const mark = r => { R = r; put('replace', r); };
+/* n steps back and then this page there: a guided flow goes to an earlier step, or its steps become one page */
+export async function rewind(n, r, dir = 0) { await closeAll(); moved.t = performance.now(); await popTo(Math.max(0, depth - n)); swap(r, dir); scrollTo(0, 0); }
 export async function tab(p) { await closeAll(); moved.t = performance.now(); if (p === 'today') { await popTo(0); R = { p }; put('replace', R); } else if (depth === 0) { depth = 1; R = { p }; put('push', R); } else { await popTo(1); R = { p }; put('replace', R); } scrolls = {}; drawPage(0); scrollTo(0, 0); }
 let backT = 0;   /* two quick taps on the arrow = one step */
 export const back = () => { if (performance.now() - backT < 400) return; backT = performance.now(); if (depth > 0) history.back(); else if (R.p !== 'today') tab('today'); };
