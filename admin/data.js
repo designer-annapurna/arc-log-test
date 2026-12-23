@@ -2,8 +2,8 @@
    Reads: access, admin_notes, pt, payments, config on every start (kept on the phone for a fast start), the rest when a page needs it.
    Writes: same documents and fields as before, the client app reads them. Only the admin account may write: the Firestore rules decide that,
    not this file (so no email address stands in this public code). Every write is one batch (all of it or nothing) and gives up after 15 s with a clear message. */
-import * as K from './coach.js?v=29966958';
-import { tr } from './lang.js?v=29966958';
+import * as K from './coach.js?v=29967244';
+import { tr } from './lang.js?v=29967244';
 const { DAY, now, ymdA, ymdT, itCalc, tpEx, tpRun, tpClone, dpClone, fixA } = K;
 const V = '13.5.1', FB = `https://www.gstatic.com/firebasejs/${V}/`;
 const { initializeApp } = await import(FB + 'firebase-app.js');
@@ -178,7 +178,7 @@ export async function sendPlan(c, v) {
   const cur = await plan(c), ver = (cur ? cur.ver : 0) + 1, s = (x, n) => String(x || '').trim().slice(0, n);
   const days = v.days.map(x => x.rest || !x.items.length ? { rest: true, name: '', note: s(x.note, 200), items: [] } : { rest: false, name: s(x.name, 40), note: s(x.note, 200),
     items: x.items.map(i => { const r = tpEx(i), run = tpRun(i), o = { ex: r ? r.id : null, name: (r ? r.name : i.name).slice(0, 60), muscle: r ? r.muscle : i.muscle || '', k: r ? r.k : i.k || '', sets: Math.round(+i.sets) };
-      if (run) { if (i.km != null && i.km !== '') o.km = Math.round(+i.km * 100) / 100; if (i.pace) o.pace = i.pace; } else if (i.tgt) o.tgt = s(i.tgt, 30); if (s(i.note, 200)) o.note = s(i.note, 200); return o; }) });
+      if (run) { if (i.km != null && i.km !== '') o.km = Math.round(+i.km * 100) / 100; if (i.pace) o.pace = i.pace; if (o.km && +i.kmMin > 0) o.kmMin = Math.round(+i.kmMin * 100) / 100; if (o.pace && i.paceMax) o.paceMax = i.paceMax; if (i.lim) o.lim = 1; } else if (i.tgt) o.tgt = s(i.tgt, 30); if (s(i.note, 200)) o.note = s(i.note, 200); return o; }) });
   const data = { name: s(v.name, 60) || 'Training plan', start: v.start, weeks: v.weeks, note: s(v.note, 500), days, ver };
   await commit(b => { const x = { ...data, sentAt: serverTimestamp(), by: me() }; b.set(d('pt', c.id, 'plan', 'current'), x); b.set(d('pt', c.id, 'plan', 'v' + ver), x); });
   const b = box(c), nv = { ...tpClone(data), ver, sentAt: now() }; b.tp = { v: nv }; if (b.q) b.q.tp = nv; return nv;

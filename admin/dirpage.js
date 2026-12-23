@@ -1,14 +1,14 @@
 /* Arc Admin: the coach's direction and the plans the app makes by itself.
    dirPage: the client's form, read by the app and next to every question, then the coach's own short form (everything starts on Auto), then "make the plan".
    buildTrain / buildDiet: drafts from the forms, the direction and the check-ins. madeBox: why the plan is like this and what to look at. */
-import * as K from './coach.js?v=29966958';
-import * as S from './data.js?v=29966958';
-import * as T from './plan.js?v=29966958';
-import * as F from './diet.js?v=29966958';
-import { $, ic, R, go, sheet, toast, busy } from './ui.js?v=29966958';
-import { tr } from './lang.js?v=29966958';
-import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29966958';
-import { withData, noForm, putDrafts, redoWeek, dietForm, asmtForm } from './coachpages.js?v=29966958';
+import * as K from './coach.js?v=29967244';
+import * as S from './data.js?v=29967244';
+import * as T from './plan.js?v=29967244';
+import * as F from './diet.js?v=29967244';
+import { $, ic, R, go, sheet, toast, busy } from './ui.js?v=29967244';
+import { tr } from './lang.js?v=29967244';
+import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29967244';
+import { withData, noForm, putDrafts, redoWeek, dietForm, asmtForm } from './coachpages.js?v=29967244';
 const { ls, why } = S, { esc, k1, PTL, DAY } = K, JP = o => JSON.parse(JSON.stringify(o)), ymdMs = s => new Date(s + 'T00:00:00').getTime();
 
 /* ---------- drafts ---------- */
@@ -42,7 +42,7 @@ export function dirPage(c, here) {
 function show(c, ctx) {
   const a = c.pt.a, saved = T.dirOf(c), form = ctx.X.form && ctx.X.form.f, k = ls.json(fKey(c)); if (!DF || DF.id !== c.id) DF = { id: c.id, d: { ...T.DIR0, ...(k || saved) } }; const d = DF.d;
   const fr = o => T.frame(a, { checks: ctx.L, W: ctx.W, cur: ctx.cur, from: c.pt.submittedAt, dir: { ...d, ...o } }), f = fr({}), both = f.train === 'both', gym = f.train !== 'run', nameOfEx = id => (K.rows().find(r => r.id === id) || {}).name || '';
-  const nOf = k => f.days.filter(x => x.k === k).length, auto = key => fr({ [key]: 'auto' }), kcal = K.dpTargets(a, form, d), wayT = { '-1': tr('Weight kam karna'), 0: tr('Weight barabar'), 1: tr('Weight badhana') }, g0 = T.goalsFor(K.known(a))[0];
+  const nOf = k => f.days.filter(x => x.k === k).length, auto = key => fr({ [key]: 'auto' }), kcal = K.dpTargets(K.nowOf(a, ctx.L), form, d), wayT = { '-1': tr('Weight kam karna'), 0: tr('Weight barabar'), 1: tr('Weight badhana') }, g0 = T.goalsFor(K.known(a))[0];
   const said = t => t ? `<p class="said"><b>${tr('Client:')}</b> ${t}</p>` : '', hint = t => `<p class="hint">${t}</p>`, chips = (key, O) => `<div class="chips" role="group">${[['auto', 'Auto'], ...O].map(([v, t]) => `<button type="button" data-a="set" data-i="${key}:${v}" aria-pressed="${String(d[key]) === String(v)}">${esc(t)}</button>`).join('')}</div>`;
   const pickd = (key, L, t, icn = 'plus') => `<div class="chips sm">${L.map(([v, n]) => `<button type="button" data-a="drop" data-i="${key}:${esc(v)}" aria-label="${tr('{0} hatao', esc(n))}">${esc(n)} ×</button>`).join('')}<button type="button" data-a="${key}">${ic(icn, 2.4)}${t}</button></div>`;
   const q = (t, s, body, h) => `<div class="cardx dq"><h3>${t}</h3>${said(s)}${body}${h ? hint(h) : ''}</div>`;
@@ -55,6 +55,7 @@ function show(c, ctx) {
     ${q(tr('Goal'), esc(K.goalsOf(a).join(', ')), chips('goal', Object.entries(PTL.goal)), d.goal === 'auto' ? tr('Auto: client ka pehla goal, {0}.', esc(PTL.goal[g0])) : '')}
     ${q(tr('Weight kis taraf'), `${k1(a.weightKg)} kg → ${k1(a.targetKg)} kg`, chips('way', [['down', tr('Kam')], ['same', tr('Barabar')], ['up', tr('Badhana')]]), kcal ? `${wayT[kcal.way]}: ${tr('roz {0} kcal, {1} g protein.', kcal.kcal, kcal.p)}` : '')}
     ${q(tr('Hafte me kitne din'), tr('{0} din, {1} min', a.daysPerWeek, a.sessionMin), chips('days', [1, 2, 3, 4, 5, 6].map(n => [n, String(n)])), f.fresh && f.fresh.nextDays != null ? tr('Is hafte check-in ke {0} din chalenge.', f.fresh.nextDays) : '')}
+    ${q(tr('Kaunse din khali rakhne hain'), a.offDays && K.known(a).offDays.length ? tr('In dino nahi: {0}', K.known(a).offDays.map(K.dayH).join(', ')) : '', `<div class="chips" role="group"><button type="button" data-a="off" data-i="auto" aria-pressed="${!Array.isArray(d.off)}">Auto</button>${K.TDOWH.map((_, i) => `<button type="button" data-a="off" data-i="${i}" aria-pressed="${Array.isArray(d.off) && d.off.includes(i)}">${K.dayH(i)}</button>`).join('')}</div>`, f.busy.length ? tr('Check-in me likha hai, isliye is hafte khali: {0}.', f.busy.map(K.dayH).join(', ')) : f.off.length ? tr('Khali: {0}.', f.off.map(K.dayH).join(', ')) : tr('Auto: client ke form ke hisaab se.'))}
     ${both ? q(tr('Gym aur running ka hisaab'), esc(PTL.train.both), chips('mixrun', [['more', tr('Gym zyada')], ['same', tr('Barabar')], ['less', tr('Running zyada')]]), tr('Abhi: gym {0} din, running {1} din.', nOf('gym'), nOf('run'))) : ''}
     ${gym ? q(tr('Body parts'), esc([PTL.train[a.train], PTL.setup[a.setup]].filter(Boolean).join(', ')), chips('split', [['ded', 'Dedicated'], ['mix', 'Mix']]), `${d.split === 'auto' ? 'Auto: ' : ''}${esc(f.days.filter(x => x.k === 'gym').map(x => x.name).join(' | '))}${d.split !== 'auto' && aD.split !== d.split ? `. ${tr('Auto hota to {0}.', aD.split === 'ded' ? 'Dedicated' : 'Mix')}` : ''}`)
       + q(tr('Kis par zyada focus'), '', `<div class="chips" role="group">${T.FOCUS.map(p => `<button type="button" data-a="foc" data-i="${p}" aria-pressed="${d.focus.includes(p)}">${p}</button>`).join('')}</div>`, tr('Do tak chuno. Zaroori nahi hai.')) : ''}
@@ -63,7 +64,7 @@ function show(c, ctx) {
     ${gym ? q('Exercises', T.has(a.injuries, 'none') && !a.injuryNote ? '' : esc(K.lst(PTL.inj, a.injuries) + (a.injuryNote ? `. "${a.injuryNote}"` : '')), `<p class="l">${tr('Ye zaroor ho')}</p>${pickd('must', d.must.map(x => [x, nameOfEx(x)]), tr('Jodo'))}<p class="l">${tr('Ye bilkul nahi')}</p>${pickd('no', d.no.map(x => [x, nameOfEx(x)]), tr('Jodo'))}`) : ''}
     ${q(tr('Khana'), form ? esc([K.dfl('diet', form.diet), form.meals + ' meals', form.likes && tr('pasand: {0}', form.likes), form.avoid && !form.avoid.includes('none') && tr('nahi khata: {0}', K.dfl('avoid', form.avoid)), form.avoidNote && `"${form.avoidNote}"`].filter(Boolean).join(' · ')) : tr('Diet form abhi nahi bhara'), `<p class="l">${tr('Ye zaroor ho')}</p>${pickd('fyes', d.fyes.map(x => [x, x]), tr('Jodo'))}<p class="l">${tr('Ye bilkul nahi')}</p>${pickd('fno', d.fno.map(x => [x, x]), tr('Jodo'))}`)}
     ${q(tr('Aapka note'), '', `<textarea class="in" id="dNo" rows="3" maxlength="500" aria-label="${tr('Aapka note')}" placeholder="${tr('Sirf aapke liye. Plan check karte waqt yahan se dikhega.')}">${esc(d.note)}</textarea>`, tr('Note padh kar app plan nahi badalta. Jo badalna ho wo upar chuno.'))}`,
-    { full: () => fullForm(c, ctx.X), set: i => { const [key, v] = i.split(':'); d[key] = key === 'days' && v !== 'auto' ? +v : v; keep(); }, foc: p => { const n = d.focus.includes(p) ? d.focus.filter(x => x !== p) : [...d.focus, p].slice(-2); d.focus = n; keep(); }, drop: i => { const n = i.indexOf(':'), key = i.slice(0, n), v = i.slice(n + 1); d[key] = d[key].filter(x => x !== v); keep(); },
+    { full: () => fullForm(c, ctx.X), set: i => { const [key, v] = i.split(':'); d[key] = key === 'days' && v !== 'auto' ? +v : v; keep(); }, off: v => { if (v === 'auto') d.off = 'auto'; else { const L = Array.isArray(d.off) ? d.off : [], n = L.includes(+v) ? L.filter(x => x !== +v) : [...L, +v].slice(-6).sort(); d.off = n.length ? n : 'auto'; } keep(); }, foc: p => { const n = d.focus.includes(p) ? d.focus.filter(x => x !== p) : [...d.focus, p].slice(-2); d.focus = n; keep(); }, drop: i => { const n = i.indexOf(':'), key = i.slice(0, n), v = i.slice(n + 1); d[key] = d[key].filter(x => x !== v); keep(); },
       must: () => exPick(r => { if (!d.must.includes(r.id)) d.must = [...d.must, r.id].slice(-8); d.no = d.no.filter(x => x !== r.id); keep(); }), no: () => exPick(r => { if (!d.no.includes(r.id)) d.no = [...d.no, r.id].slice(-30); d.must = d.must.filter(x => x !== r.id); keep(); }), fyes: () => foodPick(foods.foods, n => { if (!d.fyes.includes(n)) d.fyes = [...d.fyes, n].slice(-8); d.fno = d.fno.filter(x => x !== n); keep(); }), fno: () => foodPick(K.FOODS, n => { if (!d.fno.includes(n)) d.fno = [...d.fno, n].slice(-30); d.fyes = d.fyes.filter(x => x !== n); keep(); }),
       make: (i, b) => busy(b, () => make(c, ctx, d)) }, e => { if (e.target.id === 'dNo') { d.note = e.target.value; ls.set(fKey(c), JSON.stringify(d)); } });
   bar(`<div class="sb"><button class="btn alt" type="button" data-a="full">${ic('form')}${tr('Client ka form')}</button><button class="btn wide gold" type="button" data-a="make">${ic('ai')}${tr('Plan banao')}</button></div>`);

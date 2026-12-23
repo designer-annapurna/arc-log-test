@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29966958';
+import { tr } from './lang.js?v=29967244';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -23,7 +23,12 @@ const pickK = (map, v, d) => typeof v === 'string' && v in map ? v : d, listK = 
 export function known(a0) {
   const a = fixA(a0), weightKg = numK(a.weightKg, 20, 300, 0), goals = listK(PTL.goal, a.goals && a.goals.length ? a.goals : [a.goal], '');
   return { ...a, train: pickK(PTL.train, a.train, ''), level: pickK(PTL.level, a.level, 'beginner'), runLevel: pickK(PTL.runLevel, a.runLevel, undefined), setup: pickK(PTL.setup, a.setup, 'gym'), job: pickK(PTL.job, a.job, 'desk'), diet: pickK(PTL.diet, a.diet, 'veg'), goals: goals.length ? goals : ['general'], goal: '',
-    injuries: orNone(listK(PTL.inj, a.injuries, 'other')), conditions: orNone(listK(PTL.cond, a.conditions, 'other')), age: numK(a.age, 8, 100, 0), weightKg, targetKg: numK(a.targetKg, 20, 300, weightKg), heightCm: numK(a.heightCm, 90, 250, 0), daysPerWeek: numK(a.daysPerWeek, 1, 7, 3), sessionMin: numK(a.sessionMin, 10, 240, 45), sleepHrs: numK(a.sleepHrs, 1, 24, 0) };
+    injuries: orNone(listK(PTL.inj, a.injuries, 'other')), conditions: orNone(listK(PTL.cond, a.conditions, 'other')), age: numK(a.age, 8, 100, 0), weightKg, targetKg: numK(a.targetKg, 20, 300, weightKg), heightCm: numK(a.heightCm, 90, 250, 0), daysPerWeek: numK(a.daysPerWeek, 1, 7, 3), sessionMin: numK(a.sessionMin, 10, 240, 45), sleepHrs: numK(a.sleepHrs, 1, 24, 0), offDays: [...new Set((Array.isArray(a.offDays) ? a.offDays : []).filter(k => Number.isInteger(k) && k >= 0 && k < 7))].slice(0, 6).sort() };
+}
+/* the client today: the newest check-in weight counts, not the one in the form. startKg = the form's weight, hit = he has reached his target and has not gone far away from it again: -1 from above, 1 from below, 0 = not reached */
+export function nowOf(a0, checks) {
+  const a = known(a0), L = (checks || []).filter(x => +x.weightKg >= 20 && +x.weightKg <= 300), t = a.targetKg, s = a.weightKg, w = L.length ? +L[L.length - 1].weightKg : s; if (!L.length) return a;
+  const down = s && t < s - 1.5, up = s && t > s + 1.5; return { ...a, weightKg: w, startKg: s, hit: down && w <= t + 2.5 && L.some(x => +x.weightKg <= t + .7) ? -1 : up && w >= t - 2 && L.some(x => +x.weightKg >= t - .7) ? 1 : 0 };
 }
 export const knownDiet = f => f ? { ...f, diet: pickK(DFL.diet, f.diet, ''), trainTime: pickK(DFL.trainTime, f.trainTime, 'varies'), cook: pickK(DFL.cook, f.cook, 'home'), outside: pickK(DFL.outside, f.outside, 'never'), budget: pickK(DFL.budget, f.budget, 'mid'), avoid: orNone(listK(DFL.avoid, f.avoid, 'other')), supps: orNone(listK(DFL.supps, f.supps, 'other')) } : f;
 /* the questions with an answer the app does not know */
@@ -49,7 +54,7 @@ export const k1 = v => Math.round((+v || 0) * 10) / 10;
 export const pace = s => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const PTL = {
   train: { gym: 'Gym (strength training)', run: 'Running only', both: 'Hybrid (gym + running)' },
-  goal: { fatloss: 'Fat loss', muscle: 'Muscle gain', stamina: 'Running stamina', marathon: 'Marathon prep', general: 'General fitness' },
+  goal: { fatloss: 'Fat loss', muscle: 'Muscle gain', gain: 'Weight gain', stamina: 'Running stamina', marathon: 'Marathon prep', general: 'General fitness' },
   level: { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' },
   runLevel: { beginner: 'Beginner (new / under 5 km non-stop)', intermediate: 'Intermediate (5–10 km regularly)', advanced: 'Advanced (half marathon or more)' },
   setup: { gym: 'Commercial gym', home_none: 'Home, no equipment', home_db: 'Home, dumbbells / bands', run_only: 'Running only (track / road)' },
@@ -85,14 +90,23 @@ PT mein aapko ye sab milega:
 📊 Mahine ka report card aur milestones, taaki progress saaf dikhe
 
 Workouts app mein log karte rehna, main sab dekhta rahunga. Koi bhi sawaal ho to WhatsApp karo. Chalo shuru karte hain! 💪`;
+/* every run of the client: the ones from the Running page and the ones done inside a workout (that is where the runs of his plan are saved). Walks are not runs.
+   sec = 0 when no time was given; fast = tempo, intervals and the like, so not his easy pace */
+export function runsOf(W) {
+  const own = (W.runs || []).filter(r => +r.km > 0).map(r => ({ date: r.date, km: +r.km, sec: +r.sec || 0 })), out = [];
+  (W.ws || []).forEach(w => w.items.forEach(it => { const ex = exInfo(it.ex, W.custom); if (ex.k !== 'kt' || /walk/i.test(ex.name) && !/run-walk/i.test(ex.name)) return; const S = it.sets.filter(s => s.done && +s.km > 0); if (!S.length) return; const date = ymdA(new Date(w.start)), km = S.reduce((a, s) => a + +s.km, 0);
+    out.push({ date, km, sec: S.every(s => +s.r > 0) ? S.reduce((a, s) => a + +s.r, 0) : 0, name: ex.name, w: w.id, fast: /tempo|interval|sprint|hill|trial|stride|fartlek|progression/i.test(ex.name) }); }));
+  /* written down in both places: once is enough */
+  return [...own.filter(r => !out.some(x => x.date === r.date && Math.abs(x.km - r.km) < .1)), ...out];
+}
 /* training numbers between two times */
 export function stats(W, from, to) {
   const ws = W.ws.filter(w => w.start >= from && w.start < to).sort((a, b) => a.start - b.start);
-  const runs = W.runs.filter(r => { const t = new Date(r.date + 'T12:00:00').getTime(); return t >= from && t < to && +r.km > 0; });
+  const runs = runsOf(W).filter(r => { const t = new Date(r.date + 'T12:00:00').getTime(); return t >= from && t < to; });
   const sets = ws.reduce((a, w) => a + w.items.reduce((b, it) => b + it.sets.filter(s => s.done).length, 0), 0);
   const vol = ws.reduce((a, w) => a + w.items.reduce((b, it) => b + it.sets.reduce((x, s) => x + (s.done ? (s.w || 0) * (s.r || 0) : 0), 0), 0), 0);
   const km = runs.reduce((a, r) => a + (+r.km || 0), 0), paces = runs.filter(r => +r.km >= 1 && +r.sec > 0).map(r => r.sec / r.km);
-  return { ws, runs, days: new Set(ws.map(w => ymdA(new Date(w.start)))).size, sets, vol, prs: ws.flatMap(w => w.prs || []), km, longest: runs.reduce((a, r) => Math.max(a, +r.km || 0), 0), best: paces.length ? Math.min(...paces) : 0 };
+  return { ws, runs, days: new Set([...ws.map(w => ymdA(new Date(w.start))), ...runs.map(r => r.date)]).size, sets, vol, prs: ws.flatMap(w => w.prs || []), km, longest: runs.reduce((a, r) => Math.max(a, +r.km || 0), 0), best: paces.length ? Math.min(...paces) : 0 };
 }
 export const pct = (a, b) => b ? (a >= b ? '+' : '') + Math.round((a - b) / b * 100) + '%' : '';
 /* ---------- what the AI chat gets ---------- */
@@ -106,7 +120,7 @@ export function profileText(c, a, P) {
 - Wants to do: ${a.train ? PTL.train[a.train] : 'not given'}
 - Goals (client's priority order): ${goalsOf(a).join(', ')}
 - Training level: ${lvlOf(a)}
-- Availability: ${a.daysPerWeek} days per week, ${a.sessionMin} minutes per session
+- Availability: ${a.daysPerWeek} days per week, ${a.sessionMin} minutes per session${known(a).offDays.length ? `, never on ${known(a).offDays.map(k => TDOW[k]).join(', ')}` : ''}
 - Equipment / setup: ${PTL.setup[a.setup] || a.setup}
 - Injuries / pain: ${inj}${a.injuryNote ? `\n  Client's note: "${a.injuryNote}"` : ''}
 - Medical conditions: ${cond}${a.conditionNote ? `\n  Client's note: "${a.conditionNote}"` : ''}
@@ -124,7 +138,11 @@ export const tpClone = p => JSON.parse(JSON.stringify({ name: p.name || '', star
 const stay = id => (LIBS.raw.find(e => e.id === id) || {}).to || id, stayN = n => { const k = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''), e = LIBS.raw.find(r => r.to && r.hidden && k(r.name) === k(n)); return e ? rows().find(r => r.id === e.to && r.status !== 'deleted') || null : null; };
 export const tpEx = x => { const L = rows(), nm = String(x.name || '').toLowerCase(); return (x.ex && L.find(r => r.id === stay(x.ex) && r.status !== 'deleted')) || (nm && L.find(r => r.status !== 'deleted' && r.name.toLowerCase() === nm)) || stayN(x.name); };
 export const tpRun = x => (x.k || (tpEx(x) || {}).k) === 'kt';
-export const tpLine = x => tpRun(x) ? [(+x.sets > 1 ? x.sets + ' × ' : '') + (x.km ? x.km + ' km' : ''), x.pace ? 'pace ' + x.pace + '/km' : '', x.tgt || ''].filter(Boolean).join(' · ') : `${x.sets || 3} sets${x.tgt ? ' × ' + x.tgt : ''}`;
+/* a run's distance and pace. km and pace alone = exactly that. kmMin / paceMax = the other end of a range (pace: the slower end). lim = what has no other end is a maximum: not further, not faster */
+const kmLine = x => !x.km ? '' : x.kmMin && +x.kmMin < +x.km ? `${x.kmMin}–${x.km} km` : x.lim && !x.kmMin ? tr('{0} km tak', x.km) : `${x.km} km`;
+const paceLine = x => !x.pace ? '' : x.paceMax && x.paceMax !== x.pace ? `pace ${x.pace}–${x.paceMax}/km` : x.lim && !x.paceMax ? tr('{0}/km se tez nahi', x.pace) : `pace ${x.pace}/km`;
+export const paceSec = p => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(p || ''); return m ? +m[1] * 60 + +m[2] : 0; };
+export const tpLine = x => tpRun(x) ? [(+x.sets > 1 ? x.sets + ' × ' : '') + kmLine(x), paceLine(x), x.tgt || ''].filter(Boolean).join(' · ') : `${x.sets || 3} sets${x.tgt ? ' × ' + x.tgt : ''}`;
 /* name → library row: exact (case / spaces / brackets ignored), then without the bracket, then a clear "contains" match */
 export function tpMatch(n) {
   const k = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''), w = k(n); if (!w) return null;
@@ -140,7 +158,8 @@ export function tpCheck(v) {
   v.days.forEach((d, k) => { if (d.rest) return; if (!d.items.length) e.push(`${tr('{0}: exercise jodo ya rest day banao.', dayH(k))}`);
     d.items.forEach(x => { const s = +x.sets; if (!(s >= 1 && s <= 20)) e.push(`${tr('{0} · {1}: sets 1 se 20 ke beech.', dayH(k), x.name)}`);
       if (x.km != null && x.km !== '' && !(+x.km >= 0.05 && +x.km <= 100)) e.push(`${tr('{0} · {1}: km 0.05 se 100 ke beech.', dayH(k), x.name)}`);
-      if (x.pace && !/^\d{1,2}:[0-5]\d$/.test(x.pace)) e.push(`${tr('{0} · {1}: pace aise likho 6:30.', dayH(k), x.name)}`); }); });
+      if (x.pace && !/^\d{1,2}:[0-5]\d$/.test(x.pace)) e.push(`${tr('{0} · {1}: pace aise likho 6:30.', dayH(k), x.name)}`);
+      if (x.kmMin && !(+x.kmMin >= .05 && +x.kmMin <= +x.km) || x.paceMax && !(paceSec(x.pace) && paceSec(x.paceMax) >= paceSec(x.pace))) e.push(`${tr('{0} · {1}: range ulti hai.', dayH(k), x.name)}`); }); });
   return [...new Set(e)];
 }
 /* the JSON inside an AI answer: the code block, or everything from the first { to the last }. Curly quotes and a comma too many (common after copying on a phone) are repaired */
@@ -251,13 +270,15 @@ export const dpClone = p => JSON.parse(JSON.stringify({ name: p.name || '', note
     if (x.m) return { n: x.n, q: x.q, u: x.u, m: x.m }; const k = (+x.q || 0) / perOf(x.u) || 1; return { n: x.n, q: +x.q || 0, u: x.u || 'piece', m: [+x.kcal / k || 0, +x.p / k || 0, +x.c / k || 0, +x.f / k || 0] }; }) })) })) }));
 export const dpSum = items => items.reduce((t, x) => { const s = itCalc(x); return { kcal: t.kcal + s.kcal, p: t.p + s.p, c: t.c + s.c, f: t.f + s.f }; }, { kcal: 0, p: 0, c: 0, f: 0 });
 export const dayTot = v => v.meals.reduce((t, m) => { const s = dpSum((m.opts[0] || { items: [] }).items); return { kcal: t.kcal + s.kcal, p: t.p + s.p, c: t.c + s.c, f: t.f + s.f }; }, { kcal: 0, p: 0, c: 0, f: 0 });
-/* which way the weight should go: -1 down, 0 stay, 1 up. The coach's direction first, then health (nobody underweight, growing or pregnant is put on less food), then target weight and goal */
+/* goal and target weight say the opposite of each other: the weight stays and the coach asks the client. A goal the coach chose himself wins over the target */
+export const goalClash = (g, d) => g === 'fatloss' && d > 1.5 || g === 'gain' && d < -1.5;
+/* which way the weight should go: -1 down, 0 stay, 1 up. A reached target changes nothing by itself (owner, 23 Dec: he is told and decides). The coach's direction first, then health (nobody underweight, growing or pregnant is put on less food), then target weight and goal */
 export function dpWay(a, dir) {
   a = known(a);
   const w = +a.weightKg, t = +a.targetKg || w, m = a.heightCm / 100, bmi = m ? w / (m * m) : 22, g = dir && dir.goal && dir.goal !== 'auto' ? dir.goal : (a.goals && a.goals[0]) || a.goal || 'general', baby = /pregnan|garbh|breast.?feed/i.test(`${a.conditionNote || ''} ${a.injuryNote || ''} ${a.habitNote || ''}`);
   if (dir && dir.way && dir.way !== 'auto') return { down: -1, same: 0, up: 1 }[dir.way] || 0;
-  if (bmi && bmi < 18.5) return 1; if (baby || +a.age < 18 && bmi < 25) return t > w + 1 || g === 'muscle' ? 1 : 0;
-  if (t < w - 1.5) return -1; if (t > w + 1.5) return bmi >= 27 ? 0 : 1; return g === 'fatloss' && bmi >= 23 ? -1 : g === 'muscle' && bmi < 25 ? 1 : 0;
+  if (bmi && bmi < 18.5) return 1; if (baby || +a.age < 18 && bmi < 25) return t > w + 1 || g === 'muscle' || g === 'gain' ? 1 : 0; if (goalClash(g, t - (+a.startKg || w))) return !(dir && dir.goal === g) ? 0 : g === 'gain' ? (bmi < 30 ? 1 : 0) : bmi >= 20 ? -1 : 0; if (a.hit) return a.hit;
+  if (t < w - 1.5) return -1; if (t > w + 1.5) return bmi >= (g === 'gain' ? 30 : 27) ? 0 : 1; if (g === 'gain') return bmi < 27 ? 1 : 0; return g === 'fatloss' && bmi >= 23 ? -1 : g === 'muscle' && bmi < 25 ? 1 : 0;
 }
 /* daily targets from the assessment: Mifflin-St Jeor BMR × activity, then less or more by the way the weight should go. Never below BMR or 1200 / 1500 kcal.
    Protein by a sensible body weight (a very heavy body does not need 2 g for each kg) and by what the diet can really give. f = the diet form, dir = the coach's direction */
@@ -265,9 +286,9 @@ export function dpTargets(a, f, dir) {
   a = known(a); f = knownDiet(f);
   const w = +a.weightKg, h = +a.heightCm, age = +a.age; if (!(w && h && age)) return null;
   const bmr = 10 * w + 6.25 * h - 5 * age + (a.gender === 'Male' ? 5 : a.gender === 'Female' ? -161 : -78), bmi = w / (h / 100) ** 2, lv = { beginner: 0, intermediate: 1, advanced: 2 }[a.level] ?? 0;
-  const act = Math.min(1.75, (a.job === 'active' ? 1.35 : 1.2) + Math.min(0.35, (+a.daysPerWeek || 0) * 0.05)), tdee = bmr * act;
+  const days = Math.min(6, dir && +dir.days > 0 ? +dir.days : +a.daysPerWeek || 0), act = Math.min(1.75, (a.job === 'active' ? 1.35 : 1.2) + Math.min(0.4, days * 0.05 * Math.min(1.4, Math.max(.5, (+a.sessionMin || 45) / 50)))), tdee = bmr * act;
   const g = dir && dir.goal && dir.goal !== 'auto' ? dir.goal : (a.goals && a.goals[0]) || a.goal || 'general', way = dpWay(a, dir), runs = g === 'stamina' || g === 'marathon';
-  const by = way < 0 ? (runs || g === 'muscle' ? -.12 : bmi >= 30 ? -.22 : bmi >= 25 ? -.2 : -.15) : way > 0 ? (bmi >= 25 ? .05 : [.15, .1, .07][lv]) : runs ? .05 : 0;
+  const by = way < 0 ? (runs || g === 'muscle' ? -.12 : bmi >= 30 ? -.22 : bmi >= 25 ? -.2 : -.15) : way > 0 ? (g === 'gain' ? (bmi >= 25 ? .08 : bmi < 20 ? .2 : .15) : bmi >= 25 ? .05 : [.15, .1, .07][lv]) : runs ? .05 : 0;
   const floor = Math.ceil(Math.max(bmr, a.gender === 'Male' ? 1500 : 1200) / 10) * 10, kcal = Math.max(floor, Math.round(tdee * (1 + by) / 10) * 10);
   const type = (f && f.diet) || a.diet || 'veg', whey = !!(f && (f.supps || []).includes('whey')), plant = type === 'veg' || type === 'vegan', kidney = /kidney|gurd|creatinine|dialysis/i.test(`${a.conditionNote || ''} ${a.injuryNote || ''}`);
   const ref = Math.min(w, Math.max(+a.targetKg || w, w * .75) + 10, 27 * (h / 100) ** 2), pk = kidney ? .8 : way || g === 'muscle' || g === 'fatloss' ? (plant && !whey ? 1.6 : plant ? 1.7 : 1.8) : plant && !whey ? 1.4 : 1.6;
@@ -372,7 +393,7 @@ export function exportAdminPdf(kind, c, v) {
     (v.days || []).forEach((d, k) => {
       if (d.rest) { rows.push({ _rest: true, cells: [dayH(k), 'Rest Day', '-', d.note || 'Light walk & recovery'] }); return; }
       (d.items || []).forEach((x, idx) => {
-        const run = tpRun(x), tgt = run ? `${x.sets || 1}x${x.km || 0} km${x.pace ? ' @ ' + x.pace + '/km' : ''}` : `${x.sets || 3} sets${x.tgt ? ' | ' + x.tgt : ''}`;
+        const run = tpRun(x), tgt = run ? tpLine(x).replace(/–/g, '-').replace(/×/g, 'x').replace(/ · /g, ' | ') : `${x.sets || 3} sets${x.tgt ? ' | ' + x.tgt : ''}`;
         rows.push([idx === 0 ? `${dayH(k)}${d.name ? ' | ' + d.name : ''}` : '', x.name || '', tgt, x.note || '-']);
       });
     });
@@ -440,7 +461,7 @@ export function weekPrompt(c, P, W, L, cur, M, x) {
   const planTxt = cur ? cur.days.map((d, k) => `  - ${TDOW[k]}: ${d.rest ? 'Rest' + (d.note ? ` (${d.note})` : '') : `${d.name || 'Workout'}: ${d.items.map(x => `${x.name} ${tpLine(x)}${x.note ? ` [${x.note}]` : ''}`).join('; ')}`}`).join('\n') : '  (no plan was sent yet)';
   const exLine = w => w.items.map(it => { const ex = exInfo(it.ex, W.custom), done = it.sets.filter(s => s.done); return done.length ? `${ex.name} ${done.map(s => setText(ex, s)).join(', ')}${it.note ? ` (client note: "${it.note}")` : ''}` : ''; }).filter(Boolean).join('; ');
   const sess = st.ws.map(w => `  - ${new Date(w.start).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}: ${w.name || 'Workout'} (${Math.round(((w.end || w.start) - w.start) / 60000)} min): ${exLine(w) || 'no sets marked done'}`).join('\n');
-  const runs = st.runs.map(r => `  - ${dayId(r.date)}: ${k1(r.km)} km in ${pace(r.sec || 0)}${+r.km >= 1 && r.sec ? ` (${pace(r.sec / r.km)} /km)` : ''}`).join('\n');
+  const runs = st.runs.filter(r => !r.w).map(r => `  - ${dayId(r.date)}: ${k1(r.km)} km in ${pace(r.sec || 0)}${+r.km >= 1 && r.sec ? ` (${pace(r.sec / r.km)} /km)` : ''}`).join('\n');
   const ci = last ? `SUNDAY CHECK-IN (${dayId(last.id)})${now() - new Date(last.id + 'T00:00:00').getTime() >= 9 * DAY ? ' — older check-in, this week\'s is not filled yet' : ''}
 - How the plan felt: ${PTL.fb[last.feedback] || last.feedback || 'not said'}${last.feedbackNote ? ` — "${last.feedbackNote}"` : ''}
 - Energy: ${last.energy}/5 | Weight: ${k1(last.weightKg)} kg${before ? ` (previous ${k1(before.weightKg)} kg)` : ''}, start ${k1(a.weightKg)} kg, target ${k1(a.targetKg)} kg

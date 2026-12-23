@@ -1,10 +1,10 @@
 {
-  "build": 29966958,
-  "made": "23 Dec 14:48 IST",
-  "client": "v163",
-  "clientCommit": "d8a78b3",
-  "admin": "v208",
-  "adminCommit": "844a555",
+  "build": 29967244,
+  "made": "23 Dec 19:34 IST",
+  "client": "v164",
+  "clientCommit": "4119761",
+  "admin": "v209",
+  "adminCommit": "80827cd",
   "database": "arc-log-test",
-  "note": "v163 + admin v208: hybrid planner, Cable Lateral Raise ke steps"
+  "note": "v164 + admin v209: running ka maximum/range, Weight gain goal, planner"
 }
