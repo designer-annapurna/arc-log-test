@@ -3,9 +3,9 @@
    the reasons in words, what the coach has to look at himself, and the report for the client. Same input, same plan: nothing here is random.
    frame() decides (days, body parts, sets, cardio, runs), makePlan() fills it with exercises, checkPlan() looks at any plan (also one changed by hand) against the frame.
    The rules and where their numbers come from are in HANDOFF.md, section 0c ("The planner"). The diet is in diet.js. */
-import { tr } from './lang.js?v=29967601';
-import * as K from './coach.js?v=29967601';
-import * as RC from './race.js?v=29967601';
+import { tr } from './lang.js?v=29967604';
+import * as K from './coach.js?v=29967604';
+import * as RC from './race.js?v=29967604';
 const { DAY, PTL, k1 } = K;
 export const has = (L, x) => (L || []).includes(x), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r5 = v => Math.round(v * 2) / 2;
