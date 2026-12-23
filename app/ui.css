@@ -172,7 +172,6 @@ html[data-theme] .rc-name{font-size:19px}
 html[data-theme] .rc-meta{font-size:13.5px}
 html[data-theme] .rc-more{color:var(--mute);font-weight:600}
 html[data-theme] .rc-go{margin-top:8px;min-height:50px;font-size:16px}
-html[data-theme] #rcList>:not(:first-child) .rc-go{background:var(--tint);color:var(--ontint)}
 html[data-theme] .rv-name,html[data-theme] .det-name{font-size:36px}
 html[data-theme] .rv-dock{background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:0}
 html[data-theme] .rv-row{padding:14px}
