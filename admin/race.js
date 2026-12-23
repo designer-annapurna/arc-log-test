@@ -1,8 +1,8 @@
 /* Arc Admin: a race, an exam run or the client's own running target (distance, time, date) in the training plan. No page code here.
    raceOf = the target seen from the first day of a plan; fit = what he can run today, and whether the target is near enough; raceWeek = the days around the race;
    raceRun = the fast session of a normal week; askRace / whyRace = the words for the coach. Rules and sources: HANDOFF.md, section 0c. */
-import { tr } from './lang.js?v=29967457';
-import * as K from './coach.js?v=29967457';
+import { tr } from './lang.js?v=29967465';
+import * as K from './coach.js?v=29967465';
 const { DAY, k1 } = K, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ms = d => new Date(d + 'T00:00:00').getTime();
 export const RACE_DAY = { race: 'Race Day', exam: 'Exam Day', self: 'Target Day' }, isRaceDay = n => /^(Race|Exam|Target) Day$/.test(n || '');
 const SHORT = { race: 'Race', exam: 'Exam', self: 'Target' };
@@ -72,7 +72,7 @@ export function askRace(f) {
   if (f.train === 'gym') { L.push(tr('Client ka target hai: {0}. Par training sirf gym hai, isliye plan me running nahi hai.', t)); return L; }
   if (!f.race) { L.push(tr('Client ka target hai: {0}. Health ki wajah se uski taiyari plan me nahi hai, pehle doctor se poochho.', t)); return L; }
   const x = f.race; if (x.state === 'hard') L.push(tr('Target mushkil hai: abhi ka andaza {0}, target {1}, {2}. Km aur speed safe raftaar se hi badhenge. Client ko pehle bata do.', K.clock(x.est), K.clock(x.sec), raceWhen(x)));
-  if (x.short) L.push(tr('Distance ke liye time kam hai: abhi {0} km tak dauda hai, taiyari ke liye {1} km tak pahunchna chahiye.', k1(x.longest), k1(x.far)));
+  if (x.short && !f.run.known) L.push(tr('Distance ke liye time kam lag raha hai: taiyari ke liye {0} km tak pahunchna chahiye. Client se poochho abhi kitna daud leta hai.', k1(x.far))); else if (x.short) L.push(tr('Distance ke liye time kam hai: abhi {0} km tak dauda hai, taiyari ke liye {1} km tak pahunchna chahiye.', k1(x.longest), k1(x.far)));
   if (f.mode !== 'run' && x.sec && x.week < 8) L.push(tr('Abhi {0} hi chal raha hai, isliye time wala target mushkil hai.', f.mode === 'walk' ? 'walk' : 'run-walk')); else if (f.easyRun && f.run.known && x.sec && f.slow) L.push(tr('Dard, BP, umar ya weight ki wajah se tez running nahi rakhi. Time wale target par asar padega.'));
   const n = f.days.filter(d => d.k === 'run').length, want = x.km >= 10 ? 3 : 2; if (x.week > 1 && n < want) L.push(tr('Is target ke liye hafte me kam se kam {0} running din chahiye, abhi {1} hai. Client se zyada din maango.', want, n));
   return L;
