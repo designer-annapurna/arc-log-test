@@ -1197,7 +1197,7 @@ function tourSteps() {
     { demo: howMock(), t: L('Exercise kaise karein', 'How to do an exercise'), d: L('Kisi bhi exercise ki <b>photo ya naam</b> dabao: badi photo, step-by-step tareeka aur aapka record.', 'Tap any exercise\'s <b>photo or name</b>: a big picture, the steps, and your own record.') },
     { tab: 'history', sel: '#tabs [data-tab=history]', t: 'History', d: L('Har kiya hua workout, date ke hisaab se. Kholo, edit karo, share karo ya usse plan banao.', 'Every workout you did, by date. Open, edit, share it, or save it as a plan.') },
     { tab: 'pt', sel: '#tabs [data-tab=pt]', t: L('PT (Personal Training)', 'PT (Personal Training)'), d: L('Abhinav ke saath training: assessment form, har Sunday check-in, aur unki reports.', 'Training with Abhinav: the assessment form, a check-in every Sunday, and his reports.') },
-    { tab: 'progress', sel: '#tabs [data-tab=progress]', t: 'Progress', d: L('Har exercise ka graph, PR, Est. 1RM aur weekly streak. <b>i</b> dabakar matlab samjho.', 'A graph for each exercise, PR, Est. 1RM and your weekly streak. Tap <b>i</b> to see what each means.') },
+    { tab: 'progress', sel: '#tabs [data-tab=progress]', t: 'Progress', d: L('Hafte ka muscle map, har exercise ka graph, PR, Est. 1RM aur weekly streak. <b>i</b> dabakar matlab samjho.', 'The weekly muscle map, a graph for each exercise, PR, Est. 1RM and your weekly streak. Tap <b>i</b> to see what each means.') },
     { tab: 'more', sel: '#tabs [data-tab=more]', t: 'More', d: L('Bhasha, rest timer, workouts share, backup aur delete kiye hue workouts.', 'Language, rest timer, sharing, backup and deleted workouts.') },
     { tab: 'more', sel: '#profBtn', t: L('Aapki profile', 'Your profile'), d: L('Naam, age, mobile number aur account yahan.', 'Your name, age, mobile number and account are here.') },
     { tab: 'more', sel: '.more-tour', t: L('Tour dobara', 'Tour again'), d: L('Ye tour kabhi bhi yahan se dobara dekh sakte ho.', 'You can watch this tour again from here any time.') },
@@ -5268,7 +5268,7 @@ function weeks(n, items, getTs, getV) {
 }
 
 /* ---------- progress ---------- */
-let progEx = null, progTab = 'graph', prShowAll = false;
+let progEx = null, progTab = 'week', prShowAll = false;
 /* exercise chooser for Progress: search, body-part chips, each row with times done and PR */
 function progPicker(used) {
   let q = '', mus = 'All';
@@ -5304,6 +5304,7 @@ function progPicker(used) {
 }
 function progSegHtml() {
   return `<div class="seg prw-seg" role="tablist" aria-label="${L('Progress view', 'Progress view')}">
+    <button type="button" role="tab" data-ptab="week" aria-selected="${progTab === 'week'}">${L('Hafta', 'Week')}</button>
     <button type="button" role="tab" data-ptab="graph" aria-selected="${progTab === 'graph'}">${L('Graph', 'Graph')}</button>
     <button type="button" role="tab" data-ptab="pr" aria-selected="${progTab === 'pr'}">${L('PR Wall', 'PR Wall')}</button></div>`;
 }
@@ -5361,9 +5362,128 @@ function vPRWall(used) {
     if (e.target.closest('[data-a=prAll]')) { prShowAll = !prShowAll; return render(); }
   };
 }
+/* ---------- weekly muscle map (Progress > Week) ----------
+   Worked out from the workouts on the phone each time it is shown; nothing of it is saved. The exercise → muscle table and the pictures' names are in muscles.js.
+   A done set counts 1 for the main muscle and 0.5 for each helping one. Not counted: warm-up sets, cardio, running, stretches. Week = Monday to Sunday, the phone's time. */
+let mwOff = 0, mwAll = false, mwWarm = false;   /* weeks back; whole muscle list open; pictures fetched for offline use */
+const MUS_CACHE = new Map();
+function musOf(e) {
+  const k = e.id + '|' + e.name + '|' + e.muscle; if (MUS_CACHE.has(k)) return MUS_CACHE.get(k);
+  const o = LIB_ORIG.get(e.id); let r;
+  if (o) r = MUS.MAP.get(o.imgName || o.name) || null;   /* in our own list: not in the table = no muscle of the map (stretches, shin) */
+  else { const t = matchEx(e.name), to = t && t.id !== e.id && t.muscle === e.muscle && LIB_ORIG.get(t.id); r = (to && MUS.MAP.get(to.imgName || to.name)) || MUS.guess(e); }
+  MUS_CACHE.set(k, r); return r;
+}
+const isLift = e => !['Cardio', 'Running'].includes(e.muscle) && !/stretch/i.test(e.name);
+const liftSets = it => isLift(exById(it.ex)) ? it.sets.filter(s => s.done && s.tag !== 'w').length : 0;
+const monOf = off => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return d; };
+/* everything between two times: workouts, sets, km, records, and per muscle {n, main, ex: exercise id → sets} */
+function mwSum(a, b) {
+  const ws = S.workouts.filter(w => w.start >= a && w.start < b), mus = {}; let sets = 0;
+  for (const w of ws) for (const it of w.items) { const n = liftSets(it); if (!n) continue; sets += n;
+    const e = exStay(exById(it.ex)), r = musOf(e); if (!r) continue;
+    for (const m of [r.main, ...r.help]) { const x = mus[m] || (mus[m] = { n: 0, main: 0, ex: new Map() }), v = m === r.main ? n : n / 2; x.n += v; if (m === r.main) x.main += n; x.ex.set(e.id, (x.ex.get(e.id) || 0) + v); } }
+  const km = ws.reduce((x, w) => x + kmOf(w), 0) + S.runs.reduce((x, r) => { const t = new Date(r.date + 'T12:00').getTime(); return x + (t >= a && t < b ? +r.km || 0 : 0); }, 0);
+  return { ws, sets, km, mus, prs: ws.flatMap(w => (w.prs || []).map(p => String(p))) };
+}
+const mwLvl = n => n >= 10 ? 3 : n >= 5 ? 2 : n > 0 ? 1 : 0;
+const MW_OP = [0, .4, .7, 1];
+const mwN = n => String(Math.round(n * 10) / 10);
+const mwSets = n => `${mwN(n)} ${n === 1 ? 'set' : 'sets'}`;
+const mwName = off => off === 0 ? L('Is hafte', 'This week') : off === -1 ? L('Pichhle hafte', 'Last week') : L(`${-off} hafte pehle`, `${-off} weeks ago`);
+const mwDates = off => { const a = monOf(off), b = monOf(off + 1); b.setDate(b.getDate() - 1); const f = d => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${f(b)}` : `${f(a)} – ${f(b)}`; };
+const mwFirst = () => { const t = Math.min(...S.workouts.map(w => w.start)); let o = 0; while (o > -520 && monOf(o).getTime() > t) o--; return o; };
+/* the one most useful thing to say about the week */
+function mwTip(W, off) {
+  const n = m => (W.mus[m] || {}).n || 0, main = (...l) => l.reduce((x, m) => x + ((W.mus[m] || {}).main || 0), 0), all = (...l) => l.reduce((x, m) => x + n(m), 0), now = off === 0, left = 6 - (new Date().getDay() + 6) % 7;
+  if (!W.ws.length) return now ? L('Is hafte abhi koi workout nahi hua. Pehla workout save hote hi body par rang aane lagega.', 'No workout yet this week. The body starts to fill in as soon as you save the first one.') : L('Us hafte koi workout nahi hua.', 'There was no workout that week.');
+  if (!W.sets) return L('Is hafte koi strength set nahi hua, isliye body khaali hai. Ek strength workout bhi jodo.', 'No strength sets in this week, so the body is empty. Add a strength workout too.');
+  const miss = [['Legs', main('quads', 'hamstrings', 'glutes')], ['Back', main('lats', 'upper_back', 'lower_back')], ['Chest', main('chest')], ['Shoulders', all('shoulders')], ['Arms', all('biceps', 'triceps')], ['Core', all('abs', 'obliques')]].filter(x => !x[1]).map(x => x[0]);
+  if (miss.length) { const t = miss.slice(0, 2), hi = t.join(' aur '), en = t.join(' and '), pl = t.length > 1 || /s$/.test(t[0]);
+    if (!now) return L(`Is hafte ${hi} nahi ${pl ? 'hue' : 'hua'}.`, `${en} ${pl ? 'were' : 'was'} not trained in this week.`);
+    return L(`${hi} abhi baaki ${pl ? 'hain' : 'hai'}. ${left ? `Hafte me ${left} din aur ${left === 1 ? 'bacha hai' : 'bache hain'}.` : 'Aaj hafte ka aakhri din hai.'}`, `${en} ${pl ? 'are' : 'is'} still to do. ${left ? `${left} more ${left === 1 ? 'day' : 'days'} left in the week.` : 'Today is the last day of the week.'}`); }
+  const top = Object.keys(W.mus).sort((a, b) => n(b) - n(a))[0]; if (n(top) > 20) return L(`${MUS.NAMES[top]} ke ${mwN(n(top))} sets ho gaye, ye kaafi zyada hai. Baaki muscles ko bhi time do.`, `${MUS.NAMES[top]} already has ${mwN(n(top))} sets, which is a lot. Give the other muscles time too.`);
+  const back = n('lats') + n('upper_back'); if (n('chest') >= 6 && back * 2 <= n('chest')) return L(`Chest ke ${mwN(n('chest'))} sets, par back ke sirf ${mwN(back)}. Agla workout back ka rakho.`, `Chest has ${mwN(n('chest'))} sets, but back only ${mwN(back)}. Make the next workout a back day.`);
+  if (n('quads') >= 8 && n('hamstrings') * 3 <= n('quads')) return L(`Quads ke ${mwN(n('quads'))} sets, par hamstrings ke sirf ${mwN(n('hamstrings'))}. Leg curl ya Romanian Deadlift jodo.`, `Quads have ${mwN(n('quads'))} sets, but hamstrings only ${mwN(n('hamstrings'))}. Add leg curls or Romanian Deadlifts.`);
+  const low = ['chest', 'lats', 'upper_back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'biceps', 'triceps'].sort((a, b) => n(a) - n(b))[0];
+  return n(low) < 5 ? L(`Har bada body part train hua. Sabse kam: ${MUS.NAMES[low]} (${mwSets(n(low))}).`, `Every big body part was trained. Least: ${MUS.NAMES[low]} (${mwSets(n(low))}).`) : L('Har bade muscle ko 5 ya zyada sets mile. Aise hi chalte raho.', 'Every big muscle got 5 or more sets. Keep it going.');
+}
+function vProgWeek() {
+  const first = mwFirst(); mwOff = Math.max(first, Math.min(0, mwOff));
+  const chev = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const body = v => `<figure class="mw-b" data-view="${v}"><div class="mw-pic"><img src="img/muscles/body-${v}.webp" width="522" height="999" alt="" draggable="false"></div><figcaption>${v === 'front' ? L('Aage', 'Front') : L('Peeche', 'Back')}</figcaption></figure>`;
+  view.innerHTML = `<h1 class="pg-h">Progress</h1>${streakCard()}${progSegHtml()}
+    <section class="card mw" aria-label="${L('Hafte ka muscle map', 'Weekly muscle map')}">
+      <div class="mw-head"><button class="icon-btn" type="button" data-mw="-1" aria-label="${L('Ek hafta peeche', 'One week back')}">${chev('M15 6l-6 6 6 6')}</button><span class="sp" aria-live="polite"><b id="mwT"></b><small id="mwD"></small></span><button class="icon-btn" type="button" data-mw="1" aria-label="${L('Ek hafta aage', 'One week forward')}">${chev('M9 6l6 6-6 6')}</button></div>
+      <div class="mw-fig">${body('front')}${body('back')}</div><p class="small mute mw-nopic">${L('Body ki photo internet aane par dikhegi. Sets neeche dekh sakte ho.', 'The body picture shows when you are online again. The sets are listed below.')}</p>
+      <div class="mw-leg"><div class="mw-lh"><span>${L('Rang ka matlab: hafte ke sets', 'What the colours mean: sets in the week')}</span><button type="button" data-mwi aria-label="${L('Sets kaise gine jaate hain', 'How sets are counted')}"><i class="pst-i" aria-hidden="true">i</i></button></div>
+        <ol>${[['0', L('Nahi hua', 'Not trained')], [L('5 se kam', 'Under 5'), L('Kam', 'Low')], ['5+', L('Theek', 'Good')], ['10+', L('Zyada', 'High')]].map(([n, t], k) => `<li><i class="mw-c${k}" aria-hidden="true"></i><b>${n}</b><small>${t}</small></li>`).join('')}</ol></div>
+    </section><div id="mwRest"></div>`;
+  const draw = () => {
+    const W = mwSum(monOf(mwOff).getTime(), monOf(mwOff + 1).getTime());
+    /* a running week is compared with the same part of the week before, a finished one with the whole week */
+    const pe = new Date(); pe.setDate(pe.getDate() - 7); const P = mwSum(monOf(mwOff - 1).getTime(), mwOff ? monOf(mwOff).getTime() : pe.getTime()), hasP = mwOff > first;
+    $('mwT').textContent = mwName(mwOff); $('mwD').textContent = mwDates(mwOff);
+    view.querySelector('[data-mw="-1"]').disabled = mwOff <= first; view.querySelector('[data-mw="1"]').disabled = mwOff >= 0;
+    for (const f of view.querySelectorAll('.mw-b')) { const v = f.dataset.view, box = f.querySelector('.mw-pic');
+      for (const m of MUS.VIEWS[v]) { const op = MW_OP[mwLvl((W.mus[m] || {}).n || 0)]; let im = box.querySelector(`[data-m="${m}"]`);
+        if (!im) { if (!op) continue; im = new Image(522, 999); im.alt = ''; im.draggable = false; im.dataset.m = m; im.onerror = e => e.target.remove(); im.src = MUS.src(m, v); box.append(im); void im.offsetWidth; }
+        im.style.opacity = op; } }
+    const on = Object.keys(W.mus).sort((a, b) => W.mus[b].n - W.mus[a].n), off = Object.keys(MUS.NAMES).filter(m => !W.mus[m]), max = Math.max(10, ...on.map(m => W.mus[m].n)), shown = mwAll ? on : on.slice(0, 6);
+    const d = (a, b) => { if (!hasP) return ''; const x = a - b; return `<em class="${x > 0 ? 'up' : ''}">${x > 0 ? '+' + x : x < 0 ? '−' + -x : L('barabar', 'same')}</em>`; };
+    const tile = (v, t, e) => `<div><b>${v}</b><span>${t}</span>${e}</div>`;
+    const tr = []; for (let o = Math.max(first, Math.min(-7, mwOff)), k = 0; k < 8 && o <= 0; o++, k++) tr.push([o, mwSum(monOf(o).getTime(), monOf(o + 1).getTime()).sets]);
+    const th = Math.max(1, ...tr.map(x => x[1]));
+    $('mwRest').innerHTML = `<div class="mw-tip" role="note"><span aria-hidden="true">${UIC.goal}</span><p>${esc(mwTip(W, mwOff))}</p></div>
+      ${S.active && !mwOff ? `<p class="small mute mw-note">${L('Jo workout abhi chal raha hai, wo Finish karne par judega.', 'The workout that is running now is added when you finish it.')}</p>` : ''}
+      <div class="stat mw-stat">${tile(W.ws.length, 'Workouts', d(W.ws.length, P.ws.length))}${tile(W.sets, L('Total sets', 'Total sets'), d(W.sets, P.sets))}${tile(W.prs.length, L('Naye record', 'New records'), d(W.prs.length, P.prs.length))}</div>
+      ${hasP ? `<p class="small mute mw-note">${mwOff ? L('Farak: us se pichhle hafte se', 'Change: from the week before') : L('Farak: pichhle hafte isi din, isi waqt tak se', 'Change: from last week up to this same day and time')}${W.km ? ` · <span class="nw">${kmTxt(W.km)} run</span>` : ''}</p>` : W.km ? `<p class="small mute mw-note">${kmTxt(W.km)} run</p>` : ''}
+      ${W.prs.length ? `<div class="card mw-prs"><p class="h">${L('Naye record', 'New records')}</p>${W.prs.slice(0, 5).map(p => { const i = p.indexOf(': '); return `<div class="mw-pr"><span class="rr-ic" aria-hidden="true">${UIC.cup}</span><span class="sp"><b>${esc(i > 0 ? p.slice(0, i) : p)}</b>${i > 0 ? `<small>${esc(p.slice(i + 2))}</small>` : ''}</span></div>`; }).join('')}${W.prs.length > 5 ? `<p class="small mute" style="margin:8px 0 0">${L(`aur ${W.prs.length - 5}, History me dekho`, `and ${W.prs.length - 5} more in History`)}</p>` : ''}</div>` : ''}
+      <div class="card mw-list"><p class="h">${L('Kis muscle ke kitne sets', 'Sets per muscle')}</p>
+        ${shown.map(m => { const x = W.mus[m].n; return `<button type="button" data-mus="${m}"><span>${MUS.NAMES[m]}</span><i aria-hidden="true"><u class="mw-c${mwLvl(x)}" style="width:${Math.max(4, x / max * 100)}%"></u></i><b>${mwN(x)}</b></button>`; }).join('') || `<p class="small mute" style="margin:0">${L('Abhi koi set nahi.', 'No sets yet.')}</p>`}
+        ${on.length > 6 ? `<button class="btn alt wide" type="button" data-mwall>${mwAll ? L('Kam dikhao', 'Show less') : L(`Sab dikhao (${on.length})`, `Show all (${on.length})`)}</button>` : ''}
+        ${off.length ? `<p class="mw-sub">${mwOff ? L('Nahi hue', 'Not trained') : L('Abhi baaki', 'Still to do')}</p><div class="mw-chips">${off.map(m => `<button type="button" data-mus="${m}">${MUS.NAMES[m]}</button>`).join('')}</div>` : ''}</div>
+      ${tr.length > 1 ? `<div class="card"><p class="h" style="margin:0 0 12px">${L('Har hafte total sets', 'Total sets each week')}</p><div class="mw-tr">${tr.map(([o, v]) => `<button type="button" data-off="${o}" aria-pressed="${o === mwOff}" aria-label="${mwDates(o)}: ${v} sets"><b>${v}</b><i style="height:${Math.max(3, Math.round(v / th * 84))}px"></i><small>${o ? monOf(o).getDate() + '/' + (monOf(o).getMonth() + 1) : L('Abhi', 'Now')}</small></button>`).join('')}</div></div>` : ''}`;
+  };
+  draw();
+  /* no internet and not on the phone yet: a line of text instead of an empty box; tried again when the net is back */
+  view.querySelectorAll('.mw-pic>img:not([data-m])').forEach(x => { x.onerror = () => { const c = x.closest('.mw'); if (!c) return; c.classList.add('nopic'); addEventListener('online', () => { if (c.isConnected && c.classList.contains('nopic')) render(); }, { once: true }); }; });
+  /* the other pictures too, so the map is complete without internet later (the service worker keeps them) */
+  if (!mwWarm && navigator.onLine !== false) { mwWarm = true; setTimeout(() => { for (const v in MUS.VIEWS) for (const m of MUS.VIEWS[v]) fetch(MUS.src(m, v)).catch(() => { mwWarm = false; }); }, 1500); }
+  view.onclick = e => {
+    const pt = e.target.closest('[data-ptab]'); if (pt) { progTab = pt.dataset.ptab; return render(); }
+    const st = e.target.closest('[data-mw]'); if (st) { mwOff += +st.dataset.mw; return draw(); }
+    const o = e.target.closest('[data-off]'); if (o) { mwOff = +o.dataset.off; return draw(); }
+    if (e.target.closest('[data-mwall]')) { mwAll = !mwAll; return draw(); }
+    if (e.target.closest('[data-mwi]')) return mwInfo();
+    const r = e.target.closest('[data-mus]'); if (r) return mwSheet(r.dataset.mus);
+    const f = e.target.closest('.mw-pic'); if (f) { const b = f.getBoundingClientRect(), m = MUS.hit(f.parentNode.dataset.view, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height); if (m) mwSheet(m); }
+  };
+}
+/* one muscle: its sets in the shown week and where they came from, when it was last trained, exercises for it */
+function mwSheet(m) {
+  const W = mwSum(monOf(mwOff).getTime(), monOf(mwOff + 1).getTime()), P = mwSum(monOf(mwOff - 1).getTime(), monOf(mwOff).getTime()), x = W.mus[m], p = (P.mus[m] || {}).n || 0;
+  const mainly = e => (musOf(e) || {}).main === m, cnt = new Map(); let last = 0;
+  for (const w of S.workouts) for (const it of w.items) { if (!liftSets(it)) continue; const e = exStay(exById(it.ex)), r = musOf(e); if (!r) continue; if (r.main === m) cnt.set(e.id, (cnt.get(e.id) || 0) + 1); if ((r.main === m || r.help.includes(m)) && w.start > last) last = w.start; }
+  const mine = [...cnt].sort((a, b) => b[1] - a[1]).map(([id]) => exById(id)).filter(e => !e.hidden && e.name !== 'Unknown exercise'), done = new Set(x ? x.ex.keys() : []);
+  const idea = [...new Set([...mine, ...LIB.filter(e => !e.hidden && mainly(e))])].filter(e => !done.has(e.id)).slice(0, 3);
+  const row = (e, r) => `<button type="button" class="mw-ex" data-ex="${esc(e.id)}">${thumb(e, 'sm')}<span class="sp"><b>${esc(e.name)}</b>${r ? `<small>${r}</small>` : ''}</span></button>`;
+  modal(`<div class="mw-sheet" data-noi18n><p class="h">${MUS.NAMES[m]}</p>
+    <div class="stat two"><div><b>${mwN(x ? x.n : 0)}</b><span>${mwName(mwOff)} (sets)</span></div><div><b>${mwN(p)}</b><span>${mwOff ? L('Us se pichhle hafte', 'Week before') : L('Pichhle poore hafte', 'All of last week')}</span></div></div>
+    <p class="small mute mw-last">${last ? L(`Aakhri baar: ${fmtDate(last)}`, `Last trained: ${fmtDate(last)}`) : L('Ye muscle abhi tak train nahi hua.', 'This muscle has not been trained yet.')}</p>
+    ${x ? `<p class="mw-sub">${L('Kahan se aaye', 'Where they came from')}</p>${[...x.ex].sort((a, b) => b[1] - a[1]).map(([id, n]) => { const e = exById(id); return row(e, `${mwSets(n)}${mainly(e) ? '' : L(' · madad ki, aadha gina', ' · helped, counted as half')}`); }).join('')}` : ''}
+    ${idea.length ? `<p class="mw-sub">${L(`${MUS.NAMES[m]} ke liye exercises`, `Exercises for ${MUS.NAMES[m]}`)}</p>${idea.map(e => row(e, cnt.has(e.id) ? L('Aap pehle kar chuke ho', 'You have done this before') : esc(e.equip || ''))).join('')}` : ''}
+    <button class="btn alt wide" data-a="x" type="button" style="margin-top:14px">${L('Band karo', 'Close')}</button></div>`, (e, close) => {
+      const r = e.target.closest('[data-ex]'); if (r) return exInfo(exById(r.dataset.ex)); if (e.target.closest('[data-a=x]')) close(); });
+}
+function mwInfo() {
+  infoSheet({ ic: 'i', t: L('Sets kaise gine jaate hain', 'How sets are counted'), lead: L('Jis muscle ke zyada sets, uska rang utna gehra.', 'The more sets a muscle gets, the deeper its colour.'),
+    pts: [L('Main muscle ko har set ka <b>1</b>, madad karne wale muscle ko <b>0.5</b>. Jaise Bench Press: Chest 1, Triceps 0.5.', 'The main muscle gets <b>1</b> per set, a helping muscle <b>0.5</b>. Bench Press, for example: Chest 1, Triceps 0.5.'), L('Warm-up sets, cardio, running aur stretching nahi gine jaate.', 'Warm-up sets, cardio, running and stretching are not counted.'), L('Hafta Monday se Sunday tak hai.', 'A week runs from Monday to Sunday.'), L('Body ke kisi bhi muscle par tap karke uski exercises dekho.', 'Tap any muscle on the body to see its exercises.')] });
+}
 function vProgress() {
   const used = [...new Set(S.workouts.flatMap(w => w.items.map(it => it.ex)))].map(exById).sort((a, b) => a.name.localeCompare(b.name));
   if (!S.workouts.length) { view.innerHTML = `<div class="empty"><p>Progress yahan dikhega jab aap kuch workouts log kar loge.</p></div>`; return; }
+  if (progTab === 'week') return vProgWeek();
   if (progTab === 'pr') return vPRWall(used);
   if (!progEx || !used.find(e => e.id === progEx)) progEx = used[0].id;
   const sess = exSess(progEx);
@@ -5664,6 +5784,7 @@ function vMore() {
     <div class="card"><p class="h" style="margin-top:0">${L('Privacy', 'Privacy')}</p><p class="small mute" style="margin:0 0 10px">${L('Aapka data kaun dekh sakta hai, kya save hota hai aur use kaise mitayein.', 'Who can see your data, what is saved and how to delete it.')}</p>
       <button class="btn alt wide" data-a="privacy" type="button">🔒 ${L('Privacy note padho', 'Read the privacy note')}</button></div>
     ${installCard()}
+    <div class="card"><p class="h" style="margin-top:0">About</p><p class="small mute mw-credit" data-noi18n>Muscle map: BodyParts3D, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC Attribution 4.0 International</a>. Changed: fitted to another body, simplified and partly redrawn.</p></div>
     <div class="card more-acc"><p class="h" style="margin-top:0">Account</p><p class="small mute" style="margin:0 0 10px;word-break:break-all">${esc(USER ? USER.email : '')}</p>
       <button class="btn alt wide" data-a="logout" type="button">Logout</button></div>`;   /* v107: Logout is the last thing on More (owner) */
   view.onclick = e => { const b = e.target.closest('[data-rest],[data-a],[data-os]'); if (!b) return;

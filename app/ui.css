@@ -237,7 +237,7 @@ html[data-theme=light] .streak-card .sk-num,html[data-theme=light] body.ptg .str
 html[data-theme] .sk-best,html[data-theme] .streak-card .sk-best{border:0!important;border-radius:16px;padding:9px 14px;background:var(--sf2)!important}
 .sk-fire svg{display:block;width:44px;height:44px;transform-origin:50% 92%;animation:flame 1.9s ease-in-out infinite}
 @keyframes flame{0%,100%{transform:scale(1) rotate(-1.5deg)}35%{transform:scale(1.05,.97) rotate(1.5deg)}65%{transform:scale(.97,1.06) rotate(-.5deg)}}
-html[data-theme] .prw-seg{margin:14px 0 16px}
+html[data-theme] .prw-seg{grid-template-columns:repeat(3,1fr);margin:14px 0 16px}
 html[data-theme] .pg-pick{padding:14px}
 html[data-theme] .pg-stat button,html[data-theme] body[data-tab=progress] .stat div,html[data-theme] body.ptg[data-tab=progress] .pg-stat button{border:1px solid var(--hair);border-radius:18px;background:var(--sf);padding:16px 8px 13px;box-shadow:var(--lift)}
 html[data-theme] .pg-stat b{font-size:27px}
@@ -245,6 +245,46 @@ html[data-theme] .prw-card,html[data-theme] body.ptg .prw-card{padding:14px;gap:
 html[data-theme] .prw-val b{font-size:29px}
 .rr-ic svg{width:20px;height:20px;display:block;margin:auto;color:var(--ok)}
 html[data-theme] .rr-ic{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--tint)}
+
+/* weekly muscle map: the body, its legend, the review below it. */
+.mw-head{display:flex;align-items:center;gap:8px;text-align:center}
+.mw-head b{display:block;font-size:19px;line-height:1.25}.mw-head small{display:block;color:var(--mute);font-size:13.5px}
+.mw-head .icon-btn{width:44px;height:44px;flex:none}.mw-head .icon-btn svg{width:20px;height:20px}.mw-head .icon-btn:disabled{opacity:.28}
+.mw-fig{display:grid;grid-template-columns:1fr 1fr;gap:4px;max-width:440px;margin:12px auto 0}
+.mw-b{margin:0;text-align:center}.mw-b figcaption{margin-top:4px;color:var(--mute);font-size:13px}
+.mw-nopic{display:none;margin:18px 4px;text-align:center}.mw.nopic .mw-nopic{display:block}.mw.nopic .mw-fig{display:none}
+.mw-pic{position:relative;aspect-ratio:522/999;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mw-pic img{position:absolute;inset:0;width:100%;height:100%;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.mw-pic img[data-m]{opacity:0;transition:opacity .45s var(--ease)}
+/* the scale has the colours as they look on the body (muscle picture at 0 / .4 / .7 / 1 over the grey), the same in both themes */
+.mw-c0{background:#c9cacc}.mw-c1{background:#e6b5a1}.mw-c2{background:#e5875f}.mw-c3{background:#e8571f}
+.mw-leg{max-width:440px;margin:14px auto 0;padding-top:14px;border-top:1px solid var(--hair)}
+.mw-lh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:var(--mute);font-size:14px}
+.mw-leg ol{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:0;padding:0;list-style:none;text-align:center}
+.mw-leg li>i{display:block;height:14px;margin-bottom:7px}.mw-leg li:first-child>i{border-radius:999px 0 0 999px}.mw-leg li:last-child>i{border-radius:0 999px 999px 0}
+.mw-leg li b,.mw-leg li small{display:block;line-height:1.3}.mw-leg li b{font-size:15px;color:var(--ink)}.mw-leg li small{color:var(--mute);font-size:12.5px}
+/* the same i as on the Graph tiles (.pst-i) */
+.mw-leg button{position:relative;padding:0;border:0;background:none;cursor:pointer}.mw-leg .pst-i{position:static}.mw-leg button::after{content:"";position:absolute;inset:-12px}
+.mw-tip{display:flex;align-items:center;gap:12px;margin:10px 0;padding:14px 16px;border-radius:var(--r);background:var(--tint)}
+.mw-tip span{flex:none;color:var(--ontint)}.mw-tip svg{display:block;width:24px;height:24px}.mw-tip p{margin:0;font-size:15.5px;line-height:1.4;color:var(--ink)}
+.mw-stat b,.mw-sheet .stat b{font-family:Anton,Impact,sans-serif}
+.mw-stat em{display:block;width:fit-content;margin:6px auto 0;padding:2px 9px;border-radius:999px;background:var(--sf2);color:var(--mute);font-size:12.5px;font-weight:600;font-style:normal}.mw-stat em.up{background:var(--tint);color:var(--ontint)}
+.mw-note{margin:8px 4px 12px}.mw-stat+.card{margin-top:12px}
+.mw-list .h,.mw-prs .h{margin:0 0 8px}
+.mw-list>[data-mus]{display:grid;grid-template-columns:92px 1fr 38px;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.mw-list>[data-mus] i{display:block;height:10px;border-radius:999px;background:var(--sf2);overflow:hidden}.mw-list u{display:block;height:100%;border-radius:999px}
+.mw-list>[data-mus] b{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}
+.mw-list .btn{margin-top:8px}
+.mw-sub{margin:16px 0 8px;color:var(--mute);font-size:14px;font-weight:600}
+.mw-chips{display:flex;flex-wrap:wrap;gap:8px}.mw-chips button{min-height:40px;padding:0 14px;border:0;border-radius:999px;background:var(--sf2);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.mw-pr{display:flex;align-items:center;gap:12px;padding:7px 0}.mw-pr b,.mw-pr small,.mw-ex b,.mw-ex small{display:block}.mw-pr small,.mw-ex small{margin-top:1px;color:var(--mute);font-size:13.5px}
+.mw-tr{display:flex;align-items:flex-end;gap:4px}.mw-tr button{flex:1;min-width:0;max-width:64px;padding:0;border:0;background:none;color:var(--mute);font:inherit;cursor:pointer;text-align:center}
+.mw-tr b{display:block;font-size:13px;font-weight:600}.mw-tr i{display:block;width:70%;margin:4px auto 6px;border-radius:6px;background:var(--ok);opacity:.32}.mw-tr small{font-size:11.5px;white-space:nowrap}
+.mw-tr [aria-pressed=true]{color:var(--ink)}.mw-tr [aria-pressed=true] i{opacity:1}.mw-tr [aria-pressed=true] small{font-weight:700}
+.mw-sheet>.h{margin:0 0 12px;font-size:22px!important}.mw-sheet .stat.two{grid-template-columns:1fr 1fr}.mw-last{margin:10px 2px 0}
+.mw-ex{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.mw-credit{margin:0;line-height:1.5}.mw-credit a{color:inherit;text-decoration:underline}
+@media(prefers-reduced-motion:reduce){.mw-pic img[data-m]{transition:none}}
 
 /* ---------- 8 PT ---------- */
 html[data-theme=light] .ptg .pt-title,html[data-theme=light] body .pt-title,html[data-theme] .pt-title{font-size:48px;color:var(--ink)!important;-webkit-text-fill-color:var(--ink)!important}
