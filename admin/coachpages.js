@@ -1,13 +1,13 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29966941';
-import * as S from './data.js?v=29966941';
-import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29966941';
-import { tr } from './lang.js?v=29966941';
-import * as T from './plan.js?v=29966941';
-import * as F from './diet.js?v=29966941';
-import { dirPage, buildTrain, buildDiet, planDue, madeBox, forgetDir } from './dirpage.js?v=29966941';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29966941';
+import * as K from './coach.js?v=29966958';
+import * as S from './data.js?v=29966958';
+import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29966958';
+import { tr } from './lang.js?v=29966958';
+import * as T from './plan.js?v=29966958';
+import * as F from './diet.js?v=29966958';
+import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29966958';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29966958';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });
@@ -87,6 +87,13 @@ export async function putDrafts(c, { tp, cur, dp, X }) {
   const ask = () => sure(tr('Abhi wala draft badalna hai?'), tr('Jo draft aap bana rahe the wo hat jayega, app ka naya aa jayega.'), tr('Haan, badlo'));
   if (tp && (!tpEdited(c, cur) || await ask())) tpSet(c, tp.v, cur, tp.key); if (dp && (!dpEdited(c, X) || await ask())) dpSet(c, dp.v, X.cur ? X.cur.ver : 0, X.cur, dp.key);
 }
+/* the week the client has now, made again by the app (new direction, or the old plan was not right). The client sees it only when it is sent */
+export async function redoWeek(c, { W, L, cur }) {
+  const B = buildTrain(c, { W, L, cur, redo: true }); if (!B.f.n) { toast(tr('Client agle hafte free nahi hai'), true); return false; }
+  if (tpEdited(c, cur) && !await sure(tr('Abhi wala draft badalna hai?'), tr('Jo draft aap bana rahe the wo hat jayega, app ka naya aa jayega.'), tr('Haan, badlo'))) return false;
+  tpSet(c, B.v, cur, B.key); toast(tr('Taiyaar. Dekh kar bhejo.')); return true;
+}
+async function redoIt(c, cur) { try { const [W, L] = await Promise.all([S.workouts(c), S.checkins(c)]); if (planDue(cur, L)) return nextSheet(c, cur, true); if (await redoWeek(c, { W, L, cur })) { draw(0); scrollTo(0, 0); } } catch (x) { toast(why(x), true); } }
 const range = v => /^\d{4}-\d\d-\d\d$/.test(v.start) && v.weeks >= 1 ? `${dts(ymdMs(v.start))} – ${dts(ymdMs(plus(v.start, v.weeks * 7 - 1)))}` : tr('Tareekh chuno');
 const sendBar = (dirty, cur, a) => dirty ? `<div class="sb"><span class="sp"><b>${cur ? tr('Badlav bheje nahi') : tr('Abhi bheja nahi')}</b><small>${tr('Draft is phone me safe hai')}</small></span><button class="btn" type="button" data-a="${a}">${ic('send')}${tr('Client ko bhejo')}</button></div>` : '';
 function trainPage(c, here) {
@@ -94,15 +101,16 @@ function trainPage(c, here) {
   withLoaded(c, here, x => { const { cur, L } = x, B = has && x.W ? autoTrain(c, x) : null, d = tpDraft(c, cur), dirGo = () => go(at(c, 'dir')), ai = () => go(at(c, 'ai', { k: 'train', up: 1 }));
     if (!d) return page(`${head('Training plan')}${empty('lift', tr('Abhi koi plan nahi'), has ? tr('Client ka form dekho, apni direction do, plan app bana dega.') : tr('Client apna form bharega, phir plan app bana dega.'))}${has ? `<button class="btn wide gold" type="button" data-a="dir">${ic('form')}${tr('Form dekho aur direction do')}</button>` : ''}<button class="btn alt wide" type="button" data-a="new">${ic('edit')}${tr('Khud banao')}</button>`,
       { dir: dirGo, new: () => { const v = K.tpBlank(), n = has ? c.pt.a.daysPerWeek : 0; ([[0], [0, 3], [0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6]][n - 1] || []).forEach(k => { v.days[k].rest = false; }); tpSet(c, v, cur); draw(1); } });
-    const v = d.v, dirty = tpDirty(c, cur), err = d.err || [], end = cur && S.planLast(cur), old = !dirty && end && end - toDay() <= DAY, look = B && dirty;
+    const v = d.v, dirty = tpDirty(c, cur), err = d.err || [], end = cur && S.planLast(cur), old = !dirty && end && end - toDay() <= DAY, look = B && dirty, F0 = has && cur && !dirty && !old ? curFaults(c, cur, L) : [];
     page(`${head('Training plan', moreBtn)}
       <button class="ttl" type="button" data-a="meta"><span class="sp"><b>${esc(v.name || tr('Plan ka naam likho'))}</b><small>${range(v)}${cur && !dirty ? ` ${tr('· client ke paas hai')}` : ''}</small></span>${ic('edit')}</button>${v.note ? `<p class="note">"${esc(v.note)}"</p>` : ''}
       ${old ? `<div class="aib"><span class="sp"><b>${B && !B.f.n ? tr('Client agle hafte free nahi hai') : tr('Ab agle hafte ka plan')}</b><small>${end < toDay() ? tr('Ye khatam ho chuka hai') : tr('Ye jaldi khatam hoga')}</small></span><button class="btn gold" type="button" data-a="nx">${tr('Banao')}</button></div>` : ''}
       ${err.length ? `<div class="alarm"><i>${ic('warn')}</i><span><b>${tr('Bhejne se pehle theek karo')}</b>${err.map(esc).join('<br>')}</span></div>` : ''}
       ${look ? madeBox({ bad: T.checkPlan(v, B.f), ask: T.askPlan(B.f, P.a, L), why: d.auto ? T.whyPlan(B.f) : [], stale: tpEdited(c, cur) && d.auto && d.auto !== B.key && B.f.n > 0 }) : ''}
+      ${F0.length ? `<div class="alarm am"><i>${ic('warn')}</i><span><b>${tr('Client ke is plan me ye theek nahi')}</b>${F0.slice(0, 5).map(esc).join('<br>')}${F0.length > 5 ? `<br>${tr('aur {0}', F0.length - 5)}` : ''}</span></div><button class="btn wide gold" type="button" data-a="redo" style="margin-bottom:12px">${ic('ai')}${tr('App se isi hafte ka naya plan banao')}</button>` : ''}
       <div class="box dys">${v.days.map((x, k) => { const bad = !x.rest && !x.items.length, dd = /^\d{4}/.test(v.start) ? new Date(plus(v.start, (k - (new Date(v.start + 'T00:00:00').getDay() + 6) % 7 + 7) % 7) + 'T00:00:00').getDate() : ''; return `<button class="row dy${x.rest ? ' rest' : ''}${bad ? ' bad' : ''}" type="button" data-a="day" data-i="${k}"><span class="day"><small>${TDOW[k]}</small><b>${dd}</b></span><span class="sp"><b>${x.rest ? 'Rest' : esc(x.name || 'Workout')}</b><small>${x.rest ? esc(x.note || '') : bad ? tr('Exercise jodo') : esc(x.items.map(i => i.name.replace(/ \(.*\)/, '')).join(', '))}</small></span>${x.rest ? '' : `<span class="side">${x.items.length}</span>`}<i class="go">${ic('next', 2.4)}</i></button>`; }).join('')}</div>
       ${has ? `<button class="btn alt wide" type="button" data-a="dir">${ic('form')}${tr('Direction badlo')}</button>` : ''}`,
-      { dir: dirGo, remake: () => { tpSet(c, B.v, cur, B.key); draw(0); toast(tr('Naya plan bana diya')); }, meta: () => metaSheet(c, cur), day: k => go(at(c, 'train', { day: +k })), nx: () => nextSheet(c, cur, has), more: () => trainMenu(c, cur, dirty, ai), send: (i, b) => sendPlan(c, cur, b) });
+      { dir: dirGo, redo: (i, b) => busy(b, () => redoIt(c, cur)), remake: () => { tpSet(c, B.v, cur, B.key); draw(0); toast(tr('Naya plan bana diya')); }, meta: () => metaSheet(c, cur), day: k => go(at(c, 'train', { day: +k })), nx: () => nextSheet(c, cur, has), more: () => trainMenu(c, cur, dirty, ai), send: (i, b) => sendPlan(c, cur, b) });
     bar(sendBar(dirty, cur, 'send')); });
 }
 /* the workouts are only read when a new week has to be made or checked */
@@ -120,6 +128,7 @@ function trainMenu(c, cur, dirty, ai) {
   const v = TD.v, L = [['down', tr('PDF download karo'), () => { try { K.exportAdminPdf('train', c, v); toast(tr('PDF download ho gayi')); } catch (x) { toast(tr('PDF nahi bani. Page refresh karke dekho.'), true); } }]];
   if (c.pt && c.pt.a) L.push(['chat', tr('AI chat se banao'), ai]);
   if (cur) L.unshift(['cal', tr('Agle hafte ka plan banao'), () => nextSheet(c, cur, !!(c.pt && c.pt.a))]);
+  if (cur && c.pt && c.pt.a && S.planLast(cur) >= toDay()) L.splice(1, 0, ['ai', tr('Is hafte ka plan dobara banao'), () => redoIt(c, cur)]);
   if (dirty && !(TD.auto && !tpEdited(c, cur))) L.push(['undo', cur ? tr('Badlav chhodo') : tr('Draft hatao'), async () => { if (!await sure(cur ? tr('Badlav chhodne hain?') : tr('Draft hatana hai?'), cur ? tr('Jo plan client ke paas hai wahi wapas aa jayega.') : tr('Ye plan client ko bheja nahi gaya. Wapas nahi aayega.'), cur ? tr('Haan, chhodo') : tr('Haan, hatao'))) return; ls.set(tKey(c), null); TD = null; draw(0); }, 1]);
   if (cur) L.push(['bin', tr('Plan band karo'), async () => { if (!await sure(`${tr('{0} ka plan band karna hai?', nameOf(c))}`, tr('Client ke app se training plan hat jayega. Purane workouts nahi mitenge.'), tr('Haan, band karo|plan'))) return; try { await S.endPlan(c); ls.set(tKey(c), null); TD = null; toast(tr('Plan band ho gaya')); draw(0); } catch (x) { toast(why(x), true); } }, 1]);
   menu('Training plan', L);

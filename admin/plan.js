@@ -3,11 +3,14 @@
    the reasons in words, what the coach has to look at himself, and the report for the client. Same input, same plan: nothing here is random.
    frame() decides (days, body parts, sets, cardio, runs), makePlan() fills it with exercises, checkPlan() looks at any plan (also one changed by hand) against the frame.
    The rules and where their numbers come from are in HANDOFF.md, section 0c ("The planner"). The diet is in diet.js. */
-import { tr } from './lang.js?v=29966941';
-import * as K from './coach.js?v=29966941';
+import { tr } from './lang.js?v=29966958';
+import * as K from './coach.js?v=29966958';
 const { DAY, PTL, k1 } = K;
 export const has = (L, x) => (L || []).includes(x), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r5 = v => Math.round(v * 2) / 2;
+
+/* goes up when the rules change: a draft the app made with older rules, not touched by the coach, is then made again */
+export const RULES = 2;
 
 /* ================= the client's limits ================= */
 /* body parts named in the client's own words (injury note, pain in a check-in), English and Hinglish */
@@ -62,7 +65,7 @@ export function blocked(r, a, lim) {
 
 /* ================= the coach's direction =================
    Every field may be missing or 'auto': then the planner decides. Kept in admin_notes/{uid}.dir, which only the admin can read. */
-export const DIR0 = { goal: 'auto', way: 'auto', split: 'auto', mixrun: 'auto', cardio: 'auto', hard: 'auto', days: 'auto', focus: [], must: [], no: [], fyes: [], fno: [], note: '' };
+export const DIR0 = { train: 'auto', place: 'auto', goal: 'auto', way: 'auto', split: 'auto', mixrun: 'auto', cardio: 'auto', hard: 'auto', days: 'auto', focus: [], must: [], no: [], fyes: [], fno: [], note: '' };
 export const dirOf = c => ({ ...DIR0, ...((c.note && c.note.dir) || {}) });
 export const FOCUS = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Legs', 'Glutes', 'Core'];
 /* the client's goals with the coach's goal in front */
@@ -76,10 +79,15 @@ const DED = [[['Legs', 'Chest', 'Back', 'Core']], [['Chest', 'Back', 'Core'], ['
   [['Chest', 'Triceps'], ['Back', 'Biceps'], ['Legs'], ['Shoulders', 'Core'], ['Chest', 'Back'], ['Legs', 'Biceps', 'Triceps']]];
 const MA = ['Legs', 'Chest', 'Back', 'Core'], MB = ['Back', 'Legs', 'Shoulders', 'Biceps', 'Triceps'], MC = ['Chest', 'Back', 'Legs', 'Core'], MD = ['Shoulders', 'Legs', 'Biceps', 'Triceps'];
 const MIX = [[MA], [MA, MB], [MC, MD, ['Back', 'Chest', 'Legs', 'Core']], [MC, MD, ['Back', 'Chest', 'Core'], ['Legs', 'Shoulders', 'Biceps', 'Triceps']], [MC, MD, ['Back', 'Chest', 'Core'], ['Legs', 'Shoulders', 'Core'], ['Back', 'Chest', 'Biceps', 'Triceps']], [MC, MD, ['Back', 'Chest', 'Core'], ['Legs', 'Shoulders'], ['Chest', 'Back', 'Core'], ['Legs', 'Biceps', 'Triceps']]];
-const BA = ['Legs', 'Chest', 'Back', 'Core'], BB = ['Chest', 'Shoulders', 'Legs', 'Core'], BARE = [1, 2, 3, 4, 5, 6].map(n => Array.from({ length: n }, (_, i) => i % 2 ? BB : BA));
-/* Mon … Sun: G gym, E easy run, Q faster run, L long run, - rest. No gym on the day before the fast or the long run. */
-const WEEK = { gym: ['G------', 'G--G---', 'G-G-G--', 'GG-GG--', 'GGG-GG-', 'GGGGGG-'], run: ['--E----', '--E---L', '-E-Q--L', '-E-QE-L', '-EQE-EL', 'EQEQ-EL'],
-  more: ['G------', 'G--E---', 'G-E-G--', 'GEG-G--', 'GEG-G-L', 'GEGGG-L'], same: ['G------', 'G--E---', 'G-E-G--', 'G-QG--L', 'GEG-G-L', 'GEG-GEL'], less: ['--E----', 'G--E---', 'E-G--L-', 'GE-Q--L', 'GEQG--L', 'GEQG-EL'] };
+const BA = ['Legs', 'Chest', 'Back', 'Core'], BB = ['Chest', 'Shoulders', 'Legs', 'Core'], BARE = [1, 2, 3, 4, 5, 6].map(n => Array.from({ length: n }, (_, i) => i % 2 ? BB : BA)), BAREH = BARE.map(L => L.map(p => p === BA ? BB : BA));
+/* Mon … Sun: G gym, E easy run, Q faster run, L long run, - rest. No gym on the day before the fast or the long run: tired legs need more than a day, a run about 24 hours.
+   Hybrid (more / same / less gym): from two days on always both, and gym and running take turns wherever the days allow it. */
+const WEEK = { gym: ['G------', 'G--G---', 'G-G-G--', 'GG-GG--', 'GGG-GG-', 'GGGGGG-'], run: ['--E----', '--E---L', '-E-Q--L', 'E-Q-E-L', '-EQE-EL', 'EQEQ-EL'],
+  more: ['G------', 'G--E---', 'G-E-G--', 'G-G-G-E', 'GG-GG-E', 'GGEGG-L'], same: ['G------', 'G--E---', 'G-E-G--', 'G-QG--L', 'GEG-G-L', 'GEGEG-L'], less: ['G------', 'G--E---', 'E-G--L-', 'G-Q-E-L', 'GEG-Q-L', 'GEGEQ-L'] };
+/* Hybrid: the gym days in the order of the week. The long run is on Sunday, so Monday leaves the legs alone (three gym days or more); the leg day comes in the middle, far from it.
+   Two days next to each other never have the same parts. */
+const HYB = [[MA], [['Back', 'Shoulders', 'Legs', 'Biceps', 'Triceps'], MA], [['Back', 'Shoulders', 'Biceps', 'Triceps'], ['Legs', 'Chest', 'Core'], ['Chest', 'Back', 'Legs', 'Core']],
+  [['Chest', 'Shoulders', 'Triceps'], ['Legs', 'Back', 'Core'], ['Back', 'Shoulders', 'Biceps'], ['Legs', 'Chest', 'Core']]];
 export const dayName = p => { const L = p.includes('Biceps') && p.includes('Triceps') ? [...p.filter(x => x !== 'Biceps' && x !== 'Triceps'), 'Arms'] : p.slice(), i = L.indexOf('Core'); if (i >= 0 && i < L.length - 1) L.push(L.splice(i, 1)[0]); return L.join(' + '); };
 const LV = { beginner: 0, intermediate: 1, advanced: 2 };
 /* hard sets a week for one body part, by level (indirect work not counted), and the most that is useful in one session */
@@ -110,43 +118,60 @@ function cardioOf(f) {
   const runs = days.filter(d => d.k === 'run').length, runMin = runs * Math.min(min, 40), health = lim.cond.some(x => ['diabetes', 'bp', 'pcos'].includes(x));
   let goal = lose ? clamp(100 + (weekNo - 1) * 10, 100, f.lv > 1 ? 180 : 150) : g === 'muscle' ? 40 : health ? 90 : 60; if (g === 'stamina' && train === 'gym') goal = 120; if (health) goal = Math.max(goal, 90); if (want === 'less') goal *= .5; if (want === 'more') goal *= 1.4;
   /* after the weights only in a gym, only when enough minutes stay for the weights */
-  const room = min >= 90 ? 25 : min >= 75 ? 20 : min >= 60 ? 15 : min >= 45 ? 10 : 0, after = a.setup === 'gym' && gymDays.length && runs < 2 && (goal >= 60 && g !== 'muscle' || want === 'more' || lose) ? Math.min(room, Math.max(8, Math.round((goal - runMin) / gymDays.length / 5) * 5)) : 0;
+  const room = min >= 90 ? 25 : min >= 75 ? 20 : min >= 60 ? 15 : min >= 45 ? 10 : 0; let after = a.setup === 'gym' && gymDays.length && runs < 2 && (goal >= 60 && g !== 'muscle' || want === 'more' || lose) ? Math.min(room, Math.max(8, Math.round((goal - runMin) / gymDays.length / 5) * 5)) : 0;
   if (after > 0) { o.min = after; [o.name, o.alt] = legs || lim.bmi >= 32 ? has(lim.parts, 'knee') || has(lim.parts, 'ankle') ? ['Stationary Bike (minutes)', 'Elliptical (minutes)'] : ['Elliptical (minutes)', 'Stationary Bike (minutes)'] : has(lim.parts, 'back') ? ['Treadmill Walk', 'Elliptical (minutes)'] : ['Incline Treadmill Walk', 'Stationary Bike (minutes)']; }
+  /* hybrid with one day only: the running comes after the weights, on the treadmill */
+  if (train === 'both' && !runs && gymDays.length && a.setup === 'gym' && !legs && f.mode !== 'walk') { o.name = 'Treadmill Run'; o.alt = 'Incline Treadmill Walk'; o.min = after = Math.max(after, min >= 45 ? 15 : 10); }
   const left = goal - runMin - after * gymDays.length; o.walks = clamp(Math.ceil(left / 30), left > 10 ? 1 : 0, Math.max(1, rest - (f.n < 6 ? 1 : 0))); if (rest < 1) o.walks = 0; o.walk = o.walks ? clamp(Math.round(left / o.walks / 5) * 5, 20, 45) : 0;
   o.week = after * gymDays.length + o.walk * o.walks; o.goal = goal;
   const kind = o.name.replace(/ \(.*\)/, ''), w = o.walk ? tr('{0} rest din {1} min walk', o.walks, o.walk) : '';
-  o.why = runs >= 2 ? tr('Cardio alag se nahi: running hi cardio hai.{0}', w ? ' ' + w + '.' : '') : after ? tr('{0}: weights ke baad {1} min {2}{3}.', lose ? tr('Weight kam karna hai') : tr('Dil aur stamina ke liye'), after, kind, w ? ', ' + w : '') : lose ? tr(a.setup === 'gym' ? 'Weight kam karna hai: workout me cardio ka time nahi hai, isliye {0}.' : 'Weight kam karna hai: workout ghar par hai, isliye cardio alag: {0}.', w || tr('roz ke steps badhao')) : g === 'muscle' ? tr('Muscle banana hai: cardio kam rakha hai{0}.', w ? ', ' + w : '') : w ? tr('Halka cardio: {0}.', w) : tr('Alag cardio ki zaroorat nahi.');
+  o.why = runs >= 2 ? tr(f.mode === 'walk' ? 'Cardio alag se nahi: walk ke din hi cardio hain.{0}' : 'Cardio alag se nahi: running hi cardio hai.{0}', w ? ' ' + w + '.' : '') : after ? tr('{0}: weights ke baad {1} min {2}{3}.', lose ? tr('Weight kam karna hai') : tr('Dil aur stamina ke liye'), after, kind, w ? ', ' + w : '') : lose ? tr(a.setup === 'gym' ? 'Weight kam karna hai: workout me cardio ka time nahi hai, isliye {0}.' : 'Weight kam karna hai: workout ghar par hai, isliye cardio alag: {0}.', w || tr('roz ke steps badhao')) : g === 'muscle' ? tr('Muscle banana hai: cardio kam rakha hai{0}.', w ? ', ' + w : '') : w ? tr('Halka cardio: {0}.', w) : tr('Alag cardio ki zaroorat nahi.');
   return o;
 }
 const REP = { main: [['10-12', '8-10', '6-8'], ['10-12', '8-12', '8-10'], ['10-12', '6-8', '5-7']], big: [['10-12', '8-12', '8-10'], ['12-15', '10-12', '10-12'], ['10-12', '8-10', '8-10']], iso: [['12-15', '10-15', '10-15'], ['12-15', '12-15', '12-15'], ['12-15', '12-15', '10-15']] };
-/* the whole frame. o: { checks, W, cur, start, dir, from (ms of the assessment) } */
+/* gym, running or both: the coach's word first, then the client's answer. No answer (an old form): running goals or a running level mean hybrid */
+export const trainOf = (a, dir = DIR0) => dir.train && dir.train !== 'auto' ? dir.train : a.train || (a.setup === 'run_only' ? 'run' : a.runLevel || (a.goals || []).some(g => g === 'stamina' || g === 'marathon') ? 'both' : 'gym');
+/* the whole frame. o: { checks, W, cur, start, dir, from (ms of the assessment), redo (make the running week again: its number stays, and a plan that was not made by the app counts as none) } */
 export function frame(a0, o = {}) {
   a0 = K.known(a0);
-  const dir = { ...DIR0, ...(o.dir || {}) }, checks = o.checks || [], last = checks[checks.length - 1], fresh = last && K.now() - new Date(last.id + 'T00:00:00').getTime() < 9 * DAY ? last : null, start = o.start || K.nextMon(), a = a0.setup === 'run_only' ? { ...a0, setup: 'home_none' } : a0, lim = limits(a, checks);
+  const dir = { ...DIR0, ...(o.dir || {}) }, checks = o.checks || [], last = checks[checks.length - 1], fresh = last && K.now() - new Date(last.id + 'T00:00:00').getTime() < 9 * DAY ? last : null, start = o.start || K.nextMon(), train = trainOf(a0, dir), setup = dir.place !== 'auto' ? dir.place : a0.setup === 'run_only' ? 'home_none' : a0.setup, a = { ...a0, setup }, lim = limits(a, checks);
   const avail = fresh && fresh.nextDays != null ? fresh.nextDays : dir.days !== 'auto' ? +dir.days : a.daysPerWeek, n = Math.min(6, avail), i = n - 1, goals = goalsFor(a, dir), way = K.dpWay(a, dir);
-  let train = a.train || (a0.setup === 'run_only' ? 'run' : 'gym'); if (train === 'both' && a0.setup === 'run_only') train = 'run';
-  const bal = dir.mixrun !== 'auto' ? dir.mixrun : ['stamina', 'marathon'].includes(goals[0]) ? 'less' : goals[0] === 'muscle' ? 'more' : 'same', map = n < 1 ? '-------' : WEEK[train === 'both' ? bal : train][i];
+  const bal = dir.mixrun !== 'auto' ? dir.mixrun : ['stamina', 'marathon'].includes(goals[0]) ? 'less' : goals[0] === 'muscle' && n !== 5 ? 'more' : 'same';
+  let map = n < 1 ? '-------' : WEEK[train === 'both' ? bal : train][i];
   const all = K.rows().filter(r => r.status !== 'deleted'), no = new Set(dir.no), must = new Set(dir.must), pool = all.filter(r => !no.has(r.id) && (must.has(r.id) || !blocked(r, a, lim))), names = new Set(pool.map(r => r.name)), kinds = p => new Set(MOVES[p].flatMap(x => x.slice(1).flatMap(t => t.split('|'))).filter(n => names.has(n))).size, can = p => kinds(p) > 0;
-  const from = o.from || K.now(), first = !o.cur && !checks.length, ms = d => new Date(d + 'T00:00:00').getTime(), was = o.cur && /week (\d+)/i.exec(o.cur.name || ''), /* the number goes on from the plan the client has now */ weekNo = first ? 1 : was && /^\d{4}/.test(o.cur.start) ? +was[1] + Math.max(1, Math.round((ms(start) - ms(o.cur.start)) / (7 * DAY))) : Math.max(2, Math.round((ms(start) - from) / (7 * DAY)) + 1), lv0 = LV[a.level] ?? 0, simple = fresh && fresh.feedback === 'confusing', lv = simple ? 0 : lv0, min = +a.sessionMin || 45;
+  const from = o.from || K.now(), first = (!o.cur || !!o.redo && !/week \d/i.test(o.cur.name || '')) && !checks.length, ms = d => new Date(d + 'T00:00:00').getTime(), was = o.cur && /week (\d+)/i.exec(o.cur.name || ''), /* the number goes on from the plan the client has now */ weekNo = first || o.redo && !was ? 1 : was && /^\d{4}/.test(o.cur.start) ? +was[1] + Math.max(o.redo ? 0 : 1, Math.round((ms(start) - ms(o.cur.start)) / (7 * DAY))) : Math.max(2, Math.round((ms(start) - from) / (7 * DAY)) + 1), lv0 = LV[a.level] ?? 0, simple = fresh && fresh.feedback === 'confusing', lv = simple ? 0 : lv0, min = +a.sessionMin || 45;
+  /* one day a week and no treadmill: gym one week, running the next */
+  if (train === 'both' && n === 1 && a.setup !== 'gym' && weekNo % 2 === 0) map = WEEK.run[0];
   /* a lighter week: after two weeks of "too hard" or no energy, and every 6th week once the client is past the beginning */
   const two = checks.slice(-2), tired = two.length === 2 && two.every(x => x.energy <= 2 || x.feedback === 'hard'), light = !first && (tired || lv0 > 0 && weekNo % 6 === 0), hard = dir.hard !== 'auto' ? { light: .75, normal: 1, hard: 1.2 }[dir.hard] : 1;
   const mul = hard * (light ? .6 : first ? .8 : fresh && fresh.feedback === 'hard' ? .85 : fresh && fresh.feedback === 'easy' ? 1.1 : 1) * (lim.older || lim.heart ? .85 : 1);
-  const gymN = [...map].filter(x => x === 'G').length, bare = a.setup === 'home_none', split = dir.split !== 'auto' ? dir.split : train === 'both' || gymN <= 2 || bare ? 'mix' : 'ded', T = (split === 'ded' ? DED : bare ? BARE : MIX)[gymN - 1] || [];
-  const parts = T.map(p => { const L = p.filter(can); return L.length ? L : ['Core']; }), focus = [...new Set(dir.focus.map(p => p === 'Glutes' ? 'Legs' : p))].filter(can);
+  const gymN = [...map].filter(x => x === 'G').length, bare = a.setup === 'home_none', split = dir.split !== 'auto' ? dir.split : train === 'both' || gymN <= 2 || bare ? 'mix' : 'ded', T = (split === 'ded' ? DED : bare ? (train === 'both' && gymN > 1 ? BAREH : BARE) : train === 'both' && HYB[gymN - 1] ? HYB : MIX)[gymN - 1] || [];
+  const parts = T.map(p => p.filter(can));
+  /* a day with nothing left but Core (home, injuries) gets a big part the day before does not have */
+  parts.forEach((L, k) => { if (L.some(p => p !== 'Core')) return; const was = parts[k - 1] || [], x = ['Legs', 'Chest', 'Back', 'Shoulders'].find(p => can(p) && !was.includes(p)); parts[k] = x ? [x, 'Core'] : ['Core']; });
+  const focus = [...new Set(dir.focus.map(p => p === 'Glutes' ? 'Legs' : p))].filter(can);
   /* the coach's focus: first on its day, and once more in the week where it fits */
   focus.forEach(p => { const at = parts.map((x, k) => x.includes(p) ? k : -1).filter(k => k >= 0); if (!['Core', 'Biceps', 'Triceps'].includes(p)) at.forEach(k => { parts[k] = [p, ...parts[k].filter(x => x !== p)]; }); if (gymN > 1 && at.length < 2) { const L = parts.map((x, k) => [k, at.length ? Math.min(...at.map(y => Math.abs(y - k))) : 9, x.length]).filter(x => !at.includes(x[0]) && x[2] < 5).sort((x, y) => (y[1] > 1) - (x[1] > 1) || x[2] - y[2])[0]; if (L) parts[L[0]] = [...parts[L[0]], p]; } });
   const times = {}; parts.flat().forEach(p => { times[p] = (times[p] || 0) + 1; });
   const f = { a, dir, lim, avail, n, train, bal, goals, way, lv, min, pool, names, weekNo, block: Math.floor((weekNo - 1) / 6), light, tired, first, simple, split, focus, glute: has(dir.focus, 'Glutes'), start, fresh, bare, easyRun: pool.every(r => !/^(Tempo|Intervals)/.test(r.name)), marathon: goals.includes('marathon'), run: train === 'gym' ? null : runBase(o.W, a, lim) };
   f.per = !f.run ? 7.5 : f.run.pace ? f.run.pace / 60 * 1.05 : { beginner: 8, intermediate: 6.75, advanced: 5.75 }[a.runLevel || a.level] || 8;
-  let g = 0, q = 0, leg = 0; f.days = [...map].map((k, d) => { if (k === '-') return { k: 'rest', d }; if (k === 'G') return { k: 'gym', d, parts: parts[g++] }; if (k === 'Q') { q++; if (f.easyRun || light || q > 1 && a.runLevel !== 'advanced') k = 'E'; } return { k: 'run', d, run: k }; });
-  f.cardio = cardioOf(f); const room = (min - warmMin(min) - f.cardio.min) / 2.4, legCap = train === 'both' ? 6 : 16;
-  f.days.forEach(d => { if (d.k !== 'gym') return; const P = d.parts, boost = p => focus.includes(p) ? 1.3 : 1, sum = P.reduce((s, p) => s + SHARE[p] * boost(p), 0), sets = {};
+  /* running: 'walk' = only walks (heart, or very heavy unless the coach himself asks for running), 'rw' = run and walk in turns, 'run' */
+  const rl = a.runLevel || a.level || 'beginner', askRun = ['both', 'run'].includes(dir.train); f.mode = !f.run ? '' : lim.heart || lim.bmi >= 35 && rl !== 'advanced' && !askRun ? 'walk' : rl === 'beginner' && f.run.longest < 4 || lim.bmi >= 35 && rl !== 'advanced' ? 'rw' : 'run'; f.asked = a0; f.said = a0.train;
+  let g = 0, q = 0, leg = 0; f.days = [...map].map((k, d) => { if (k === '-') return { k: 'rest', d }; if (k === 'G') return { k: 'gym', d, parts: parts[g++] }; if (k === 'Q') { q++; if (f.easyRun || light || first || f.mode !== 'run' || q > 1 && a.runLevel !== 'advanced') k = 'E'; } return { k: 'run', d, run: k }; });
+  /* two running days in a row are never the same: the second one is a short recovery run, and for new runners or sore joints a walk (they need a day between two runs) */
+  const low = f.mode !== 'run' || f.run && f.run.soft, runs = f.days.filter(d => d.k === 'run'); f.days.forEach((d, k) => { if (d.run !== 'E') return; const p = f.days[(k + 6) % 7], x = f.days[(k + 1) % 7], after = p.k === 'run' && (k || p.run === 'L') && !['R', 'W'].includes(p.run); if (low ? k && after || runs.length > 2 && x.run === 'L' && k < 6 : after) d.run = low ? 'W' : 'R'; });
+  /* one run a week: every second week it is a faster one */
+  if (runs.length === 1 && runs[0].run === 'E' && !f.easyRun && !light && !first && f.mode === 'run' && weekNo % 2 === 0) runs[0].run = 'Q';
+  f.cardio = cardioOf(f); const room = (min - warmMin(min) - f.cardio.min) / 2.4, caps = d => train !== 'both' ? 16 : d.parts[0] === 'Legs' ? 8 : 6;
+  let prev = null; f.days.forEach(d => { if (d.k !== 'gym') return; const P = d.parts, legCap = caps(d), boost = p => focus.includes(p) ? 1.3 : 1, sum = P.reduce((s, p) => s + SHARE[p] * boost(p), 0), sets = {};
     P.forEach(p => { sets[p] = clamp(Math.round(Math.min(kinds(p) * 4, room * SHARE[p] * boost(p) / sum, p === 'Legs' ? legCap : SESSION[p], WEEKLY[p][lv] * boost(p) / times[p]) * Math.min(mul, 1.25)), 2, 20); if (bare) sets[p] = Math.min(sets[p], p === 'Back' || p === 'Shoulders' ? 4 : 9); });
     /* plenty of minutes: a little more of everything, inside what one session can use */
     const all = P.reduce((s, p) => s + sets[p], 0), more = clamp(room * .7 * Math.min(1, mul) / all, 1, f.light ? 1 : 1.3); if (more > 1) P.forEach(p => { sets[p] = Math.min(kinds(p) * 4, Math.round(sets[p] * more), bare && (p === 'Back' || p === 'Shoulders') ? 4 : p === 'Legs' ? legCap : SESSION[p] + 1); });
     /* too many parts for the minutes: the last ones go (never below two sets of anything that stays) */
-    let L = P.slice(), tot = () => L.reduce((s, p) => s + sets[p], 0); while (L.length > 1 && tot() > room * 1.12) { const x = L[L.length - 1]; if (sets[x] > 2 && L.length <= 3) { const b = L.reduce((m, p) => sets[p] > sets[m] ? p : m, L[0]); sets[b]--; } else { L.pop(); delete sets[x]; } }
-    d.parts = L; d.sets = sets; d.name = dayName(L); d.focus = L.includes('Legs') && times.Legs > 1 ? (leg++ % 2 ? 'hip' : 'knee') : ''; });
+    let L = P.slice(), tot = () => L.reduce((s, p) => s + sets[p], 0); while (L.length > 1 && tot() > room * 1.12) { const x = L[L.length - 1]; if (sets[x] > 2 && L.length <= 3) { const b = L.reduce((m, p) => sets[p] > sets[m] ? p : m, L[0]); sets[b]--; } else {
+      /* next to another gym day: the part both days have goes first, so the two days stay different */
+      const near = prev && prev.d === d.d - 1 ? prev.parts : [], y = L.slice(1).reverse().find(p => near.includes(p) && !focus.includes(p)) || x; L = L.filter(p => p !== y); delete sets[y]; } }
+    d.parts = L; d.sets = sets; d.name = dayName(L); d.focus = L.includes('Legs') && times.Legs > 1 ? (leg++ % 2 ? 'hip' : 'knee') : ''; prev = d; });
   f.goalNo = goals[0] === 'muscle' ? 0 : train === 'both' ? 2 : f.way < 0 || goals[0] === 'general' ? 1 : 0; return f;
 }
 
@@ -199,7 +224,7 @@ export function progress(cur, W, from, to, hold) {
 }
 /* ---------- the finished week ---------- */
 export function makePlan(f, o = {}) {
-  const { a, lim, lv, dir } = f, by = new Map(f.pool.map(r => [r.name, r])), week = new Map(), v = K.tpBlank(), P = o.log || new Map(), G = f.goalNo, soft = lim.calm, keep = {};
+  const { a, lim, lv, dir } = f, by = new Map(f.pool.map(r => [r.name, r])), week = new Map(), lastOn = new Map(), v = K.tpBlank(), P = o.log || new Map(), G = f.goalNo, soft = lim.calm, keep = {};
   /* what the client already does stays for 6 weeks, also when the coach put it there by hand */
   const cur = o.cur && !(f.weekNo > 1 && (f.weekNo - 1) % 6 === 0) && !f.simple ? o.cur : null; if (cur) cur.days.forEach(d => !d.rest && d.items.forEach(x => { const r = K.tpEx(x); if (r && by.has(r.name) && MOVES[r.muscle]) (keep[r.muscle] = keep[r.muscle] || new Set()).add(r.name); }));
   const inSlot = (s, n) => s.slice(1).some(t => t.split('|').includes(n)), must = dir.must.map(id => f.pool.find(r => r.id === id)).filter(Boolean);
@@ -209,30 +234,32 @@ export function makePlan(f, o = {}) {
     if (r.k === 'wr' || r.k === 'r') N.push(`${big && main ? '2 min' : big ? '90 sec' : '60 sec'} rest`); const c = has(lim.parts, 'knee') && /squat|leg press|step-up|extension/i.test(n) && r.muscle === 'Legs' ? 'utna hi neeche jitna bina dard ke ho' : has(lim.parts, 'shoulder') && /press|raise|pulldown/i.test(n) && ['Chest', 'Shoulders', 'Back'].includes(r.muscle) ? 'dard wali jagah se pehle ruko' : cue(n); if (c && (f.weekNo < 5 || !L)) N.push(c); return { ex: r.id, name: n, muscle: r.muscle, k: r.k, sets, tgt, note: N.join('. ').slice(0, 200), _r: r }; };
   f.days.forEach(d => { const D = v.days[d.d]; if (d.k === 'rest') return; D.rest = false;
     if (d.k === 'run') return runDay(D, d); D.name = d.name.slice(0, 40); const today = new Set(), Q = [];
-    d.parts.forEach(p => { const S = d.sets[p], two = p === 'Biceps' || p === 'Triceps' || p === 'Core', nEx = clamp(Math.round(S / 3), 1, f.split === 'mix' ? 2 : p === 'Legs' ? 6 : 4), got = [];
+    d.parts.forEach(p => { const S = d.sets[p], two = p === 'Biceps' || p === 'Triceps' || p === 'Core', nEx = clamp(Math.round(S / 3), 1, f.split === 'mix' ? d.parts.length < 4 ? 3 : 2 : p === 'Legs' ? 6 : 4), got = [];
       let L = slotsOf(p, f, d, k => week.get(k) || 0);
-      const add = (r, s) => { got.push([r, s]); today.add(r.name); week.set(p + (s ? s[0] : '*'), (week.get(p + (s ? s[0] : '*')) || 0) + 1); week.set(r.name, 1); };
+      const add = (r, s) => { got.push([r, s]); today.add(r.name); lastOn.set(r.name, d.d); week.set(p + (s ? s[0] : '*'), (week.get(p + (s ? s[0] : '*')) || 0) + 1); week.set(r.name, 1); };
       must.filter(r => r.muscle === p && !week.has(r.name)).slice(0, nEx).forEach(r => { const s = L.find(x => inSlot(x, r.name)); if (s) L = L.filter(x => x !== s); add(r, s); });
       for (const s of L) { if (got.length >= nEx) break; const C = [...new Set([s[lv + 1] || s[2], s[2], s[1]].join('|').split('|'))].filter(n => by.has(n) && !today.has(n)); if (!C.length) continue;
-        const old = keep[p] && [...keep[p]].find(n => inSlot(s, n) && !today.has(n) && !week.has(n)), free = n => /Bodyweight|Band/.test(by.get(n).equip), fresh = C.filter(n => !week.has(n) && (free(C[0]) || !free(n))), T = (fresh.length ? fresh : C), kind = by.get(T[0]).equip, same = T.slice(0, 3).filter((n, i) => !i || !free(n) || kind === 'Bodyweight'), n = old || T[0] && same[f.block % Math.min(same.length, s === MOVES[p][0] ? 2 : 3)]; if (n) add(by.get(n), s); }
+        const old = keep[p] && [...keep[p]].find(n => inSlot(s, n) && !today.has(n) && !week.has(n)), free = n => /Bodyweight|Band/.test(by.get(n).equip), fresh = C.filter(n => !week.has(n) && (free(C[0]) || !free(n))), T = fresh.length ? fresh : [...C].sort((x, y) => (lastOn.get(x) === d.d - 1) - (lastOn.get(y) === d.d - 1)), kind = by.get(T[0]).equip, same = T.slice(0, 3).filter((n, i) => !i || !free(n) || kind === 'Bodyweight'), n = old || T[0] && same[f.block % Math.min(same.length, s === MOVES[p][0] ? 2 : 3)]; if (n) add(by.get(n), s); }
       /* the coach's own additions that fit no slot take the last place */
       const own = keep[p] && [...keep[p]].find(n => !MOVES[p].some(s => inSlot(s, n)) && !today.has(n) && !week.has(n)); if (own && got.length > 1) { const x = got.pop(); today.delete(x[0].name); add(by.get(own), null); }
-      if (p !== 'Legs') got.sort((x, y) => (COMPOUND.test(y[0].name) && !SMALL.test(y[0].name)) - (COMPOUND.test(x[0].name) && !SMALL.test(x[0].name)));
+        if (p === 'Legs' && got.length > 1 && /frog/i.test(got[0][0].name)) got.push(got.shift());
+    if (p !== 'Legs') got.sort((x, y) => (COMPOUND.test(y[0].name) && !SMALL.test(y[0].name)) - (COMPOUND.test(x[0].name) && !SMALL.test(x[0].name)));
       if (!got.length) return; const base = Math.floor(S / got.length), over = S - base * got.length, cap = two ? 4 : 5; got.forEach(([r, s], i) => Q.push({ p, i, x: item(r, clamp(base + (i < over ? 1 : 0), 2, cap), s, !i && d.parts.indexOf(p) < 2 && !two) })); });
     D.items = f.split === 'mix' ? [0, 1].flatMap(k => Q.filter(q => (q.i > 0 ? 1 : 0) === k && !['Biceps', 'Triceps', 'Core'].includes(q.p))).concat(Q.filter(q => ['Biceps', 'Triceps'].includes(q.p)), Q.filter(q => q.p === 'Core')).map(q => q.x) : Q.map(q => q.x);
     const lim0 = f.min - f.cardio.min; while (dayMin(D, f.min) > lim0 * 1.05 && D.items.some(x => x.sets > 2)) { const x = D.items.slice().reverse().sort((x, y) => y.sets - x.sets)[0]; x.sets--; } while (dayMin(D, f.min) > lim0 * 1.05 && D.items.length > 2) { /* a body part never loses its only exercise while another has two */ let i = D.items.length - 1; for (let k = i; k >= 0; k--) if (D.items.filter(x => x.muscle === D.items[k].muscle).length > 1) { i = k; break; } D.items.splice(i, 1); }
-    if (f.cardio.min) { const leg = d.parts[0] === 'Legs' && f.split === 'ded', n = leg && by.has(f.cardio.alt) ? f.cardio.alt : by.has(f.cardio.name) ? f.cardio.name : f.cardio.alt, r = by.get(n); if (r) D.items.push(r.k === 'kt' ? { ex: r.id, name: n, muscle: r.muscle, k: r.k, sets: 1, km: k1(f.cardio.min / 60 * 4.8), pace: '', tgt: '', note: `${f.cardio.min} min${/incline/i.test(n) ? `, incline ${f.weekNo < 4 ? '4-6' : '6-10'}%, speed 4.5-5.5` : ', speed 5-6'}. Handle mat pakdo, saans tez par baat ho sake.`, _r: r } : { ex: r.id, name: n, muscle: r.muscle, k: r.k, sets: 1, tgt: `${f.cardio.min} min`, note: 'Ek jaisi speed, saans tez par baat ho sake.', _r: r }); }
+    if (f.cardio.min) { const leg = d.parts[0] === 'Legs' && f.split === 'ded', n = leg && by.has(f.cardio.alt) ? f.cardio.alt : by.has(f.cardio.name) ? f.cardio.name : f.cardio.alt, r = by.get(n); if (r) D.items.push(r.k === 'kt' ? { ex: r.id, name: n, muscle: r.muscle, k: r.k, sets: 1, km: k1(/run/i.test(n) ? f.cardio.min / (f.mode === 'rw' ? 11 : f.per) : f.cardio.min / 60 * 4.8), pace: '', tgt: '', note: /run/i.test(n) ? `${f.cardio.min} min halki running${f.mode === 'rw' ? ': 1 min run, 2 min walk, isi tarah' : ', itni speed ki baat kar sako'}.` : `${f.cardio.min} min${/incline/i.test(n) ? `, incline ${f.weekNo < 4 ? '4-6' : '6-10'}%, speed 4.5-5.5` : ', speed 5-6'}. Handle mat pakdo, saans tez par baat ho sake.`, _r: r } : { ex: r.id, name: n, muscle: r.muscle, k: r.k, sets: 1, tgt: `${f.cardio.min} min`, note: 'Ek jaisi speed, saans tez par baat ho sake.', _r: r }); }
     D.note = `Warm-up ${warmMin(f.min)} min: halki walk ya cycle, phir pehli exercise ke ${lv ? 2 : 1} halke set.`; });
   function runDay(D, d) {
-    const R = f.run, lt = f.light ? .75 : 1, n = f.days.filter(x => x.k === 'run'), e = n.filter(x => x.run === 'E').length, walk = lim.heart || lim.bmi >= 35 && a.runLevel !== 'advanced', rw = !walk && (a.runLevel || a.level || 'beginner') === 'beginner' && R.longest < 4, perKm = walk || rw ? 11 : f.per, cap = f.min / perKm, long = Math.min(R.longMax, f.marathon ? 32 : Infinity) * lt, hasL = n.some(x => x.run === 'L');
-    const Lk = f.marathon ? long : Math.min(long, cap * 1.05), qk = n.some(x => x.run === 'Q') ? Math.min(8, Math.max(3, R.longest * .55)) : 0, wk = R.week * 1.08 * lt, ek = clamp((wk - (hasL ? Lk : 0) - qk) / Math.max(1, e), Math.min(1.5, Lk), Math.max(1.5, Math.min(cap, (hasL ? Lk * .8 : R.longMax) * (R.soft ? .9 : 1)))), pc = R.pace && !walk;
+    const R = f.run, lt = f.light ? .75 : 1, n = f.days.filter(x => x.k === 'run'), e = n.reduce((t, x) => t + ({ E: 1, R: .7 }[x.run] || 0), 0), walk = f.mode === 'walk', rw = f.mode === 'rw', perKm = walk || rw ? 11 : f.per, cap = f.min / perKm, long = Math.min(R.longMax, f.marathon ? 32 : Infinity) * lt, hasL = n.some(x => x.run === 'L');
+    const Lk = f.marathon ? long : Math.min(long, cap * 1.05), qk = n.some(x => x.run === 'Q') ? Math.min(8, Math.max(3, R.longest * .55)) : 0, wk = R.week * 1.08 * lt, ek = (d.run === 'R' ? .7 : 1) * clamp((wk - (hasL ? Lk : 0) - qk) / Math.max(1, e), Math.min(1.5, Lk), Math.max(1.5, Math.min(cap, (hasL ? Lk * .8 : R.longMax) * (R.soft ? .9 : 1)))), pc = R.pace && !walk;
     const mk = (name, km, x = {}) => { const r = by.get(name) || f.pool.find(q => outdoor(q)); return { ex: r.id, name: r.name, muscle: r.muscle, k: 'kt', sets: 1, km: Math.max(.2, k1(km)), pace: '', tgt: '', ...x, note: (x.note || '').slice(0, 200), _r: r }; }, easy = pc ? mmss(R.pace * 1.04) : '';
     const jog = clamp(1 + Math.floor((f.weekNo - 1) / 2), 1, 5);
-    if (walk) { D.name = 'Walk'; D.items = [mk('Outdoor Walk', Math.min(d.run === 'L' ? 4 : 3, cap), { note: 'Tez walk, saans thodi tez par baat ho sake. Seene me dard ya chakkar aaye to turant ruko.' })]; }
+    if (walk || d.run === 'W') { const slow = d.run === 'W'; D.name = slow ? 'Easy Walk' : d.run === 'L' ? 'Long Walk' : 'Brisk Walk'; D.items = [mk(slow && by.has('Slow Walk') ? 'Slow Walk' : 'Outdoor Walk', Math.min(slow ? 2.5 : d.run === 'L' ? 4 : 3, f.min / 11), { note: slow ? walk ? 'Aaram ki walk, pairon ko halka rakhne ke liye.' : 'Aaj running nahi, aaram ki walk: pairon ko do run ke beech ek din chahiye.' : 'Tez walk, saans thodi tez par baat ho sake. Seene me dard ya chakkar aaye to turant ruko.' })]; }
     else if (rw) { D.name = d.run === 'L' ? 'Long Run' : 'Easy Run'; D.items = [mk('Run-Walk', d.run === 'L' ? Lk : ek, { note: `${jog} min halki run, ${jog > 3 ? 1 : 2} min walk, isi tarah poora karo. Itni speed ki baat kar sako.` })]; }
     else if (d.run === 'L') { D.name = 'Long Run'; D.items = [mk('Long Run', Lk, { pace: pc ? mmss(R.pace * 1.08) : '', note: `Aaram ki speed, poore time baat ho sake.${Lk >= 12 ? ' Paani aur 45 min baad kuch meetha saath rakho.' : ''}` })]; }
     else if (d.run === 'Q') { const T = f.weekNo % 2 || has(lim.cond, 'asthma'), reps = clamp(4 + Math.floor((f.weekNo - 1) / 2), 4, a.runLevel === 'advanced' ? 10 : 7); D.name = T ? 'Tempo Run' : 'Intervals';
       const warm = r5(clamp(qk * .3, 1, 2)), room = Math.max(1.5, Math.min(qk, cap) - warm); D.items = [mk('Easy Run', warm, { pace: easy, note: 'Warm-up, bilkul halka.' }), T ? mk('Tempo Run', room, { pace: pc ? mmss(R.pace * .94) : '', note: 'Mushkil par control me: 3-4 shabd hi bol pao.' }) : mk('Intervals', .4, { sets: Math.max(3, Math.min(reps, Math.floor(room / .5))), pace: pc ? mmss(R.pace * .88) : '', note: 'Har round ke baad 90 sec walk. Sab rounds ek jaisi speed.' })]; }
+    else if (d.run === 'R') { D.name = 'Recovery Run'; D.items = [mk('Recovery Run', ek, { pace: pc ? mmss(R.pace * 1.12) : '', note: 'Kal ki running ke baad bilkul dheere, chhota run. Pair bhaari lagein to walk karo.' })]; }
     else { D.name = 'Easy Run'; D.items = [mk('Easy Run', ek, { pace: easy, note: 'Halki speed, poore time baat ho sake.' })]; }
     D.note = 'Pehle 5 min tez walk, baad me calf aur thigh stretch.'; }
   /* walks on rest days, best on the days without a workout next to them; at least one day stays completely free */
@@ -250,8 +277,10 @@ function clientNote(f) {
 /* ---------- the reasons, and what only the coach can judge ---------- */
 export function whyPlan(f) {
   const L = [], g = f.days.filter(d => d.k === 'gym').length, r = f.days.filter(d => d.k === 'run').length, D = f.dir;
-  if (g) L.push(f.split === 'ded' ? tr('Dedicated body parts: {0}', D.split === 'ded' ? tr('aapne chuna hai.') : tr('sirf gym hai aur hafte me {0} din milte hain.', g)) : tr('Mix body parts: {0}', D.split === 'mix' ? tr('aapne chuna hai.') : f.train === 'both' ? tr('hybrid client hai, gym ke {0} din hi milte hain.', g) : f.bare ? tr('ghar par bina saaman ke training hai.') : tr('gym ke sirf {0} din hain, isliye har part do baar aaye.', g)));
-  if (r && g) L.push(tr('Gym {0} din, running {1} din, kabhi ek hi din nahi.', g, r)); L.push(f.cardio.why);
+  if (g) L.push(f.split === 'ded' ? tr('Dedicated body parts: {0}', D.split === 'ded' ? tr('aapne chuna hai.') : tr('sirf gym hai aur hafte me {0} din milte hain.', g)) : tr('Mix body parts: {0}', D.split === 'mix' ? tr('aapne chuna hai.') : f.train === 'both' ? tr('hybrid client hai, gym ke {0} din milte hain, isliye har part mix hokar aata hai.', g) : f.bare ? tr('ghar par bina saaman ke training hai.') : tr('gym ke sirf {0} din hain, isliye har part do baar aaye.', g)));
+  if (f.train === 'both') L.push(D.train === 'both' ? tr('Hybrid aapne chuna hai.') : f.said === 'both' ? tr('Hybrid client ne form me chuna hai.') : tr('Form me training type nahi hai. Running ka goal ya level likha hai, isliye hybrid maana.'));
+  if (r && g) { const w = f.mode === 'walk'; L.push(tr(w ? 'Gym {0} din, walk {1} din, kabhi ek hi din nahi.' : 'Gym {0} din, running {1} din, kabhi ek hi din nahi.', g, r)); if (g > 2 && !w && f.days[6].run === 'L' && !f.days[0].parts?.includes('Legs')) L.push(tr('Sunday ko long run hai, isliye Monday ko legs nahi rakhe.')); } else if (f.train === 'both' && /Run/.test(f.cardio.name)) L.push(tr('Sirf 1 din hai, isliye running usi din weights ke baad treadmill par.'));
+  if (f.days.some(d => d.run === 'W') && f.mode !== 'walk') L.push(tr('Lagatar do din running nahi: beech me aaram ki walk.')); L.push(f.cardio.why);
   if (f.lim.parts.length) L.push(tr('Dard ki wajah se in par zor daalne wali exercises hata di: {0}.', f.lim.parts.map(p => PTL.inj[p] || p).join(', '))); if (f.focus.length) L.push(tr('Focus: {0}, zyada sets aur hafte me do baar.', D.focus.join(', ')));
   L.push(f.light ? f.tired ? tr('Halka hafta: do hafte se thakaan ya "too hard" likha hai.') : tr('Halka hafta: har 6th hafta recovery ka hota hai.') : f.first ? g ? tr('Pehla hafta 20% halka hai, taaki sahi weight pata chale.') : tr('Pehla hafta halki speed ka hai.') : f.simple ? tr('Client confuse hua tha, isliye machine wali aasaan exercises.') : f.fresh && f.fresh.feedback === 'hard' ? tr('Client ne "too hard" likha, sets 15% kam kiye.') : f.fresh && f.fresh.feedback === 'easy' ? tr('Client ne "too easy" likha, sets thode badhaye.') : g ? tr('Weight pichhle workouts ke hisaab se likhe hain.') : tr('Km pichhle 4 hafte ki running se 10% ke andar badhe hain.')); return L.filter(Boolean);
 }
@@ -259,7 +288,9 @@ export function askPlan(f, a, checks) {
   a = K.known(a);
   const L = [], q = f.fresh, lim = f.lim; if (lim.heart) L.push(tr('Heart ki problem: shuru karne se pehle doctor ki likhi hui permission maango.')); if (lim.baby) L.push(tr('Form me pregnancy ya delivery likhi hai. Doctor se poochhe bina plan mat bhejo.')); if (lim.accident) L.push(tr('Recent accident likha hai{0}. Pehle poochho kya band hai.', a.injuryNote ? `: "${a.injuryNote}"` : '')); if (!lim.accident && !partsSaid(a.injuryNote).length && (has(a.injuries, 'other') || a.injuryNote && !a.injuries.some(x => PTL.inj[x] && x !== 'none'))) L.push(tr('Injury me likha hai: "{0}". App ise samajh nahi paya, exercises khud dekho.', a.injuryNote || '—'));
   if (has(a.conditions, 'other')) L.push(tr('Health me likha hai: "{0}". Exercises khud dekho.', a.conditionNote || '—')); if (lim.older && !lim.heart) L.push(tr('Umar {0} saal: pehle BP check karwa lo.', a.age)); if (lim.teen) L.push(tr('Umar {0} saal: maa-baap ki permission lo.', a.age));
-  if (q && q.pain && !partsSaid(q.painNote).length) L.push(tr('Check-in me dard likha hai: "{0}". Kahan hai, ye app nahi samjha. Client se poochho.', q.painNote || '—')); if (q && q.feedbackNote) L.push(tr('Client ne plan par likha: "{0}"', q.feedbackNote)); if (q && q.nextNote) L.push(tr('Agle hafte ke liye client ne likha: "{0}"', q.nextNote)); if (f.dir.note) L.push(tr('Aapka note: "{0}"', f.dir.note));
+  if (q && q.pain && !partsSaid(q.painNote).length) L.push(tr('Check-in me dard likha hai: "{0}". Kahan hai, ye app nahi samjha. Client se poochho.', q.painNote || '—')); if (q && q.feedbackNote) L.push(tr('Client ne plan par likha: "{0}"', q.feedbackNote)); if (q && q.nextNote) L.push(tr('Agle hafte ke liye client ne likha: "{0}"', q.nextNote)); if (f.train === 'both' && f.n === 1) L.push(tr('Hybrid client ke paas hafte me sirf 1 din hai. Kam se kam 2 din maango: ek gym, ek running.')); if (f.mode === 'walk' && f.days.some(d => d.k === 'run')) L.push(lim.heart ? tr('Running ki jagah walk rakhi hai: heart ki problem likhi hai.') : tr('Running ki jagah walk rakhi hai: BMI {0} hai, ghutno par zor padega. Phir bhi running chahiye to direction me training type khud chuno.', k1(lim.bmi)));
+  if (f.asked.setup === 'run_only' && f.train !== 'run' && f.dir.place === 'auto') L.push(tr('Client ne jagah "Running only" likhi hai, isliye gym ke din ghar wali exercises hain. Gym jaata hai to direction me jagah badlo.'));
+  if (f.dir.note) L.push(tr('Aapka note: "{0}"', f.dir.note));
   if (f.avail > 6) L.push(tr('Client 7 din free hai, par ek din aaram rakha hai.')); if (f.n < 1) L.push(tr('Client agle hafte ek bhi din free nahi hai.')); if (f.run && !f.run.known) L.push(tr('Running ka koi record nahi hai, isliye km form ke level se hain.')); return L;
 }
 
@@ -278,15 +309,16 @@ export function makeReport(c, a, W, L, i, f, plan) {
 /* ================= does a plan keep to the frame? (also one changed by hand or made by an AI chat) ================= */
 const PPL = /\b(push|pull|ppl|upper|lower|full[ -]?body)\b/i, GROUP = { knee: /squat|leg press|lunge|step-up|leg extension|sit-to-stand|wall sit/i, hip: /deadlift|leg curl|thrust|bridge|pull-through|kickback|good morning|hamstring curl|ham raise|frog/i, vert: /pulldown|pull-up|chin-up|pullover/i, row: /\brow\b/i };
 const PARTS = ['Chest', 'Back', 'Legs', 'Shoulders', 'Biceps', 'Triceps', 'Core'];
-export function checkPlan(v, s) {
-  const E = [], add = (k, ...x) => { const t = tr(k, ...x); if (!E.includes(t)) E.push(t); }, D = k => K.dayH(k), on = v.days.map((d, k) => ({ ...d, d: k })).filter(d => !d.rest && d.items.length);
+/* only = just what breaks the owner's own rules or hurts the client. For the plan the client has now, which may be older than these rules */
+export function checkPlan(v, s, only) {
+  const E = [], must = (k, ...x) => { const t = tr(k, ...x); if (!E.includes(t)) E.push(t); }, add = only ? () => 0 : must, wrongNames = new Set(), hurts = new Set(), D = k => K.dayH(k), on = v.days.map((d, k) => ({ ...d, d: k })).filter(d => !d.rest && d.items.length);
   if (on.length !== s.n) add('Hafte me {0} din ka plan chahiye, isme {1} din hain.', s.n, on.length);
   const okIds = new Set(s.pool.map(r => r.id)), left = s.days.filter(d => d.k === 'gym'), byPart = {}; let runs = 0;
   on.forEach(d => { const R = d.items.map(x => ({ x, r: K.tpEx(x) })), out = R.filter(q => q.r ? outdoor(q.r) : K.tpRun(q.x)), gym = R.filter(q => !(q.r ? q.r.muscle === 'Running' : K.tpRun(q.x)) && !(q.r && /Cardio/.test(q.r.muscle))), used = new Set();
-    if (out.length && gym.length) add('{0}: bahar ki running aur gym ek hi din me hai. Alag din karo.', D(d.d));
-    if (PPL.test(d.name)) add('{0}: din ka naam "{1}" hai. Body parts ka naam chahiye, jaise Chest + Triceps.', D(d.d), d.name);
+    if (out.length && gym.length) must('{0}: bahar ki running aur gym ek hi din me hai. Alag din karo.', D(d.d));
+    if (PPL.test(d.name)) only ? wrongNames.add(d.name) : add('{0}: din ka naam "{1}" hai. Body parts ka naam chahiye, jaise Chest + Triceps.', D(d.d), d.name);
     R.forEach(({ x, r }) => { if (!r) return add('{0}: "{1}" exercise list me nahi hai.', D(d.d), x.name); if (used.has(r.id)) add('{0}: {1} do baar hai.', D(d.d), r.name); used.add(r.id);
-      if (!okIds.has(r.id)) { const w = blocked(r, s.a, s.lim); add(w === 'pain' ? '{0}: {1} dard wali jagah par zor daalti hai.' : w === 'equip' ? '{0}: {1} ka saaman client ke paas nahi hai.' : w === 'health' ? '{0}: {1} client ki health ke hisaab se theek nahi.' : '{0}: {1} client ke level se zyada mushkil hai.', D(d.d), r.name); }
+      if (!okIds.has(r.id)) { const w = blocked(r, s.a, s.lim); if (only && (w === 'pain' || w === 'health')) hurts.add(r.name); add(w === 'pain' ? '{0}: {1} dard wali jagah par zor daalti hai.' : w === 'equip' ? '{0}: {1} ka saaman client ke paas nahi hai.' : w === 'health' ? '{0}: {1} client ki health ke hisaab se theek nahi.' : '{0}: {1} client ke level se zyada mushkil hai.', D(d.d), r.name); }
       if (!K.tpRun(x) && !/\d/.test(x.tgt || '')) add('{0}: {1} me reps ya time nahi likha.', D(d.d), r.name); if (K.tpRun(x) && !(x.km > 0)) add('{0}: {1} me km nahi likha.', D(d.d), r.name); });
     const mins = dayMin(d, s.min, s.per), long = s.marathon && /long run/i.test(d.name);
     if (mins > s.min * 1.15 && !long) add('{0}: lagbhag {1} min lagenge, client ke paas {2} min hain.', D(d.d), mins, s.min);
@@ -302,7 +334,13 @@ export function checkPlan(v, s) {
     const big = gym.find(q => q.r && q.r.muscle === f.parts[0] && COMPOUND.test(q.r.name)), lead = gym.find(q => q.r && q.r.muscle === f.parts[0]); if (big && lead && lead !== big && !s.bare && !/thrust|bridge|pull-through/i.test(lead.r.name)) add('{0}: {1} jaisi badi exercise pehle honi chahiye, {2} baad me.', D(d.d), big.r.name, lead.r.name);
     const names = p => gym.filter(q => q.r && q.r.muscle === p).map(q => q.r.name), canDo = (p, g) => s.pool.some(r => r.muscle === p && GROUP[g].test(r.name));
     [['Legs', 'knee', 'squat / leg press'], ['Legs', 'hip', 'hamstring / glute'], ['Back', 'vert', 'pulldown / pull-up'], ['Back', 'row', 'row']].forEach(([p, g, t]) => { const L = names(p); if (L.length > 1 && canDo(p, g) && !L.some(n => GROUP[g].test(n))) add('{0}: {1} me {2} wali koi exercise nahi hai.', D(d.d), p, t); }); });
+  /* a hybrid week has both, and two days next to each other are never the same workout */
+  if (s.train === 'both' && s.n > 1) { if (!runs) must('Hybrid client hai, par plan me running ka ek bhi din nahi hai.'); if (runs >= on.length) must('Hybrid client hai, par plan me gym ka ek bhi din nahi hai.'); }
+  on.forEach((d, i) => { const x = on[i + 1]; if (!x || x.d !== d.d + 1) return; const A = new Set(d.items.map(q => q.ex || q.name)), B = new Set(x.items.map(q => q.ex || q.name)), both = [...A].filter(q => B.has(q)).length, tag = q => String(q.name || '').toLowerCase().split('+').map(t => t.trim()).filter(Boolean).sort().join('+');
+    if (tag(d) && tag(d) === tag(x) || both >= Math.max(A.size, B.size) * (s.bare ? 1 : .7) && !(A.size === 1 && B.size === 1 && d.name !== x.name)) must('{0} aur {1} ka workout ek jaisa hai. Lagatar do din alag rakho.', D(d.d), D(x.d)); });
   const wantRuns = s.days.filter(d => d.k === 'run').length; if (runs !== wantRuns) add('Running ke {0} din chahiye, isme {1} hain.', wantRuns, runs);
+  if (wrongNames.size) must('Din ke naam {0} hain. Body parts ka naam chahiye.', [...wrongNames].join(', '));
+  if (hurts.size) E.unshift(tr('Client ke dard ya health ke hisaab se ye exercises theek nahi: {0}.', [...hurts].join(', ')));
   return E;
 }
 
@@ -317,13 +355,14 @@ export function readForm(a, f, form, checks) {
   add('ok', tr('Body: {0} kg, BMI {1}', k1(w), bmi), bmi < 18.5 ? tr('Weight kam hai, badhana chahiye.') : bmi < 23 ? tr('Weight sahi range me hai.') : bmi < 27.5 ? tr('Weight thoda zyada hai.') : tr('Weight zyada hai, joints par dhyan rakhna hai.'));
   if (Math.abs(d) >= 1.5) { const wk = Math.max(1, Math.round(Math.abs(d) / (w * (d < 0 ? .006 : .003)))); add(Math.abs(d) > w * .25 ? 'am' : 'ok', tr('Target {0} kg ({1}{2} kg)', k1(a.targetKg), d > 0 ? '+' : '', d), tr('Sahi raftaar se lagbhag {0} mahine lagenge.', Math.max(1, Math.round(wk / 4.3)))); }
   if (g0 === 'fatloss' && d > 1.5) add('am', tr('Goal aur target alag hain'), tr('Goal fat loss hai par target weight zyada likha hai. Client se poochho.')); if (g0 === 'muscle' && d < -1.5) add('am', tr('Muscle bhi, weight kam bhi'), tr('Dono saath dheere hota hai. Calories thodi hi kam hongi, protein zyada.')); if (way > 0 && d < 0 || bmi < 18.5 && d < 0) add('am', tr('Weight aur kam karna theek nahi'), tr('Client ka weight pehle hi kam hai. App badhane ka plan banayega.'));
-  const mins = a.daysPerWeek * a.sessionMin; add(mins < 90 ? 'am' : 'ok', tr('Time: {0} din, {1} min', a.daysPerWeek, a.sessionMin), mins < 90 ? tr('Hafte me sirf {0} min: result dheere aayega, bata dena.', mins) : a.daysPerWeek > 6 ? tr('Ek din aaram ka rakha jayega.') : tr('Itne me achha plan ban jayega.')); add('ok', tr('Level: {0}', K.lvlOf(a)), a.train === 'both' ? tr('Gym aur running dono, alag din.') : PTL.setup[a.setup] || '');
+  const mins = a.daysPerWeek * a.sessionMin; add(mins < 90 ? 'am' : 'ok', tr('Time: {0} din, {1} min', a.daysPerWeek, a.sessionMin), mins < 90 ? tr('Hafte me sirf {0} min: result dheere aayega, bata dena.', mins) : a.daysPerWeek > 6 ? tr('Ek din aaram ka rakha jayega.') : tr('Itne me achha plan ban jayega.')); if (!a.train) add('am', tr('Form me training type nahi likha'), tr('App ne {0} maana hai. Alag hai to neeche chuno.', PTL.train[f.train])); if (a.train === 'both' && a.setup === 'run_only') add('am', tr('Hybrid hai, par jagah "Running only" likhi hai'), tr('Client se poochho gym jaata hai ya nahi, phir neeche jagah chuno.'));
+  add('ok', tr('Level: {0}', K.lvlOf(a)), f.train === 'both' ? tr('Gym aur running dono, alag din.') : PTL.setup[a.setup] || '');
   if (+a.sleepHrs && +a.sleepHrs < 6) add('am', tr('Neend sirf {0} ghante', a.sleepHrs), tr('Recovery kam hogi. Pehle neend theek karwao.')); if (K.HB_HI(a)) add('am', tr('Aadatein'), K.habitsLine(a) + (a.habitNote ? `. "${a.habitNote}"` : ''));
   if (form) { const P = /paneer|dal|chicken|egg|anda|ande|soya|fish|dahi|doodh|milk|whey|chana|rajma/i.test(form.dayFood); if (!P) add('am', tr('Khane me protein kam lag raha hai'), `"${String(form.dayFood).slice(0, 140)}"`); if (+form.tea >= 4) add('am', tr('Chai {0} cup roz', form.tea), tr('Diet me 2 cup tak rakhi hai.')); if (+form.water < 2) add('am', tr('Paani sirf {0} litre', form.water), tr('Diet ke note me target likha jayega.')); if (['w35', 'daily'].includes(form.outside)) add('am', tr('Bahar ka khana zyada'), K.dfl('outside', form.outside)); } else add('am', tr('Diet form nahi bhara'), tr('Diet sirf assessment se banegi. Behtar hai client pehle form bhare.'));
   const o = { bad: 0, am: 1, ok: 2 }; return L.sort((x, y) => o[x.k] - o[y.k]);
 }
 /* the frame in plain English, for the coach who still wants to ask an AI chat */
 export const frameText = f => `THE FRAME (fixed, keep to it)
-${f.days.map(d => `- ${K.TDOW[d.d]}: ${d.k === 'rest' ? 'rest' : d.k === 'run' ? `outdoor run only (${{ E: 'easy', Q: 'tempo or intervals', L: 'long run' }[d.run]}), no gym exercise` : `${d.name}. Hard sets: ${d.parts.map(p => `${p} ${d.sets[p]}`).join(', ')}${f.cardio.min ? `, then ${f.cardio.min} min ${f.cardio.name}` : ''}`}`).join('\n')}
+${f.days.map(d => `- ${K.TDOW[d.d]}: ${d.k === 'rest' ? 'rest' : d.k === 'run' ? `outdoor run only (${{ E: 'easy', Q: 'tempo or intervals', L: 'long run', R: 'short recovery run', W: 'an easy walk instead of a run' }[d.run]}), no gym exercise` : `${d.name}. Hard sets: ${d.parts.map(p => `${p} ${d.sets[p]}`).join(', ')}${f.cardio.min ? `, then ${f.cardio.min} min ${f.cardio.name}` : ''}`}`).join('\n')}
 - Name each gym day by its body parts. Never push / pull / upper / lower. An outdoor run is never on a gym day (treadmill is fine).
 - Every workout fits ${f.min} minutes with the warm-up. Big exercises first. Stop 2-3 reps before failure.${f.run ? ` No run longer than ${k1(f.run.longMax)} km.` : ''}${f.lim.parts.length ? `\n- Painful: ${f.lim.parts.join(', ')}. The exercise list already leaves out what would load it.` : ''}${f.dir.note ? `\n- Coach's note: "${f.dir.note}"` : ''}`;

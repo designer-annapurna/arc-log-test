@@ -1,22 +1,27 @@
 /* Arc Admin: the coach's direction and the plans the app makes by itself.
    dirPage: the client's form, read by the app and next to every question, then the coach's own short form (everything starts on Auto), then "make the plan".
    buildTrain / buildDiet: drafts from the forms, the direction and the check-ins. madeBox: why the plan is like this and what to look at. */
-import * as K from './coach.js?v=29966941';
-import * as S from './data.js?v=29966941';
-import * as T from './plan.js?v=29966941';
-import * as F from './diet.js?v=29966941';
-import { $, ic, R, go, sheet, toast, busy } from './ui.js?v=29966941';
-import { tr } from './lang.js?v=29966941';
-import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29966941';
-import { withData, noForm, putDrafts, dietForm, asmtForm } from './coachpages.js?v=29966941';
+import * as K from './coach.js?v=29966958';
+import * as S from './data.js?v=29966958';
+import * as T from './plan.js?v=29966958';
+import * as F from './diet.js?v=29966958';
+import { $, ic, R, go, sheet, toast, busy } from './ui.js?v=29966958';
+import { tr } from './lang.js?v=29966958';
+import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29966958';
+import { withData, noForm, putDrafts, redoWeek, dietForm, asmtForm } from './coachpages.js?v=29966958';
 const { ls, why } = S, { esc, k1, PTL, DAY } = K, JP = o => JSON.parse(JSON.stringify(o)), ymdMs = s => new Date(s + 'T00:00:00').getTime();
 
 /* ---------- drafts ---------- */
 /* is it time for a new week? no plan, a plan that ends tomorrow or earlier, or a check-in after the running plan has started */
 export const planDue = (cur, L) => { const last = L && L[L.length - 1]; return !cur || S.planLast(cur) - new Date().setHours(0, 0, 0, 0) <= DAY || !!last && ymdMs(cur.start) <= ymdMs(last.id) && K.now() - ymdMs(last.id) < 7 * DAY; };
-export function buildTrain(c, { W, L, cur }) {
-  const P = c.pt, a = P.a, dir = T.dirOf(c), start = cur ? K.tpNextStart(cur) : K.nextMon(), last = L[L.length - 1], [from, to] = K.weekSpan(last), f = T.frame(a, { checks: L, W, cur, dir, start, from: P.submittedAt });
-  const v = T.makePlan(f, { cur, log: T.progress(cur, W, from, to, f.light || !!(f.fresh && f.fresh.feedback === 'hard')) }); return { f, v, key: JSON.stringify([cur ? cur.ver : 0, start, last ? last.id : '', last ? last.updatedAt || last.at || 0 : 0, dir.at || 0, P.updatedAt || 0]) };
+/* the first day of the week of the plan that is running now (a plan can be for many weeks) */
+const thisWeek = cur => { const n = Math.min((+cur.weeks || 1) - 1, Math.max(0, Math.floor((new Date().setHours(12, 0, 0, 0) - ymdMs(cur.start)) / (7 * DAY)))), d = new Date(cur.start + 'T00:00:00'); d.setDate(d.getDate() + n * 7); return K.ymdT(d); };
+/* what is wrong with the plan the client has now, by the owner's rules. Plans sent before the app made them itself stay until their end */
+export const curFaults = (c, cur, L) => T.checkPlan(cur, T.frame(c.pt.a, { checks: L, cur, dir: T.dirOf(c), from: c.pt.submittedAt }), true);
+/* redo = the week the client has now is made again: from that week's first day, for one week */
+export function buildTrain(c, { W, L, cur, redo }) {
+  const P = c.pt, a = P.a, dir = T.dirOf(c), start = redo && cur ? thisWeek(cur) : cur ? K.tpNextStart(cur) : K.nextMon(), last = L[L.length - 1], [from, to] = K.weekSpan(last), f = T.frame(a, { checks: L, W, cur, dir, start, redo, from: P.submittedAt });
+  const v = T.makePlan(f, { cur: redo ? null : cur, log: T.progress(cur, W, from, to, f.light || !!(f.fresh && f.fresh.feedback === 'hard')) }); return { f, v, key: JSON.stringify([T.RULES, cur ? cur.ver : 0, start, last ? last.id : '', last ? last.updatedAt || last.at || 0 : 0, dir.at || 0, P.updatedAt || 0]) };
 }
 export function buildDiet(c, X, L, o = {}) {
   const dir = T.dirOf(c), s = F.dietSpec(c, c.pt, X, { checks: L, dir, tg: o.tg }), v = s.tg ? F.makeDiet(s, { id: c.id, turn: o.turn }) : null, last = L[L.length - 1]; return { S: s, v, key: JSON.stringify([X.cur ? X.cur.ver : 0, dir.at || 0, c.pt.updatedAt || 0, X.form ? X.form.updatedAt || X.form.at || 0 : 0, X.cur && last ? last.id : '']) };
@@ -37,7 +42,7 @@ export function dirPage(c, here) {
 function show(c, ctx) {
   const a = c.pt.a, saved = T.dirOf(c), form = ctx.X.form && ctx.X.form.f, k = ls.json(fKey(c)); if (!DF || DF.id !== c.id) DF = { id: c.id, d: { ...T.DIR0, ...(k || saved) } }; const d = DF.d;
   const fr = o => T.frame(a, { checks: ctx.L, W: ctx.W, cur: ctx.cur, from: c.pt.submittedAt, dir: { ...d, ...o } }), f = fr({}), both = f.train === 'both', gym = f.train !== 'run', nameOfEx = id => (K.rows().find(r => r.id === id) || {}).name || '';
-  const auto = key => fr({ [key]: 'auto' }), kcal = K.dpTargets(a, form, d), wayT = { '-1': tr('Weight kam karna'), 0: tr('Weight barabar'), 1: tr('Weight badhana') }, g0 = T.goalsFor(K.known(a))[0];
+  const nOf = k => f.days.filter(x => x.k === k).length, auto = key => fr({ [key]: 'auto' }), kcal = K.dpTargets(a, form, d), wayT = { '-1': tr('Weight kam karna'), 0: tr('Weight barabar'), 1: tr('Weight badhana') }, g0 = T.goalsFor(K.known(a))[0];
   const said = t => t ? `<p class="said"><b>${tr('Client:')}</b> ${t}</p>` : '', hint = t => `<p class="hint">${t}</p>`, chips = (key, O) => `<div class="chips" role="group">${[['auto', 'Auto'], ...O].map(([v, t]) => `<button type="button" data-a="set" data-i="${key}:${v}" aria-pressed="${String(d[key]) === String(v)}">${esc(t)}</button>`).join('')}</div>`;
   const pickd = (key, L, t, icn = 'plus') => `<div class="chips sm">${L.map(([v, n]) => `<button type="button" data-a="drop" data-i="${key}:${esc(v)}" aria-label="${tr('{0} hatao', esc(n))}">${esc(n)} ×</button>`).join('')}<button type="button" data-a="${key}">${ic(icn, 2.4)}${t}</button></div>`;
   const q = (t, s, body, h) => `<div class="cardx dq"><h3>${t}</h3>${said(s)}${body}${h ? hint(h) : ''}</div>`;
@@ -45,11 +50,13 @@ function show(c, ctx) {
   page(`${head(tr('Meri direction'))}
     <h2 class="stp"><i>1</i>${tr('Client ke form me kya hai')}</h2><div class="cardx rd">${T.readForm(a, T.frame(a, { checks: ctx.L, W: ctx.W, cur: ctx.cur, from: c.pt.submittedAt }), form, ctx.L).map(x => `<div class="rl ${x.k}"><i></i><span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ''}</span></div>`).join('')}<button class="btn alt wide" type="button" data-a="full">${ic('form')}${tr('Poora form dekho')}</button></div>
     <h2 class="stp"><i>2</i>${tr('Aap kis direction me train karoge')}</h2><p class="lead">${tr('Sab kuch Auto par hai. Sirf wahi badlo jo aap alag chahte ho.')}</p>
+    ${q(tr('Training type'), esc(PTL.train[a.train] || '—'), chips('train', [['gym', 'Gym'], ['both', 'Hybrid'], ['run', 'Running']]), `${d.train === 'auto' ? 'Auto: ' : ''}${esc(PTL.train[f.train])}. ${tr('Gym {0} din, running {1} din.', nOf('gym'), nOf('run'))}`)}
+    ${d.place !== 'auto' || a.setup === 'run_only' && f.train !== 'run' ? q(tr('Gym ke din kahan'), esc(PTL.setup[a.setup] || '—'), chips('place', ['gym', 'home_db', 'home_none'].map(x => [x, PTL.setup[x]])), '') : ''}
     ${q(tr('Goal'), esc(K.goalsOf(a).join(', ')), chips('goal', Object.entries(PTL.goal)), d.goal === 'auto' ? tr('Auto: client ka pehla goal, {0}.', esc(PTL.goal[g0])) : '')}
     ${q(tr('Weight kis taraf'), `${k1(a.weightKg)} kg → ${k1(a.targetKg)} kg`, chips('way', [['down', tr('Kam')], ['same', tr('Barabar')], ['up', tr('Badhana')]]), kcal ? `${wayT[kcal.way]}: ${tr('roz {0} kcal, {1} g protein.', kcal.kcal, kcal.p)}` : '')}
     ${q(tr('Hafte me kitne din'), tr('{0} din, {1} min', a.daysPerWeek, a.sessionMin), chips('days', [1, 2, 3, 4, 5, 6].map(n => [n, String(n)])), f.fresh && f.fresh.nextDays != null ? tr('Is hafte check-in ke {0} din chalenge.', f.fresh.nextDays) : '')}
-    ${both ? q(tr('Gym aur running ka hisaab'), esc(PTL.train.both), chips('mixrun', [['more', tr('Gym zyada')], ['same', tr('Barabar')], ['less', tr('Running zyada')]]), tr('Abhi: gym {0} din, running {1} din.', f.days.filter(x => x.k === 'gym').length, f.days.filter(x => x.k === 'run').length)) : ''}
-    ${gym ? q(tr('Body parts'), esc(`${PTL.train[a.train] || ''}, ${PTL.setup[a.setup] || ''}`), chips('split', [['ded', 'Dedicated'], ['mix', 'Mix']]), `${d.split === 'auto' ? 'Auto: ' : ''}${esc(f.days.filter(x => x.k === 'gym').map(x => x.name).join(' | '))}${d.split !== 'auto' && aD.split !== d.split ? `. ${tr('Auto hota to {0}.', aD.split === 'ded' ? 'Dedicated' : 'Mix')}` : ''}`)
+    ${both ? q(tr('Gym aur running ka hisaab'), esc(PTL.train.both), chips('mixrun', [['more', tr('Gym zyada')], ['same', tr('Barabar')], ['less', tr('Running zyada')]]), tr('Abhi: gym {0} din, running {1} din.', nOf('gym'), nOf('run'))) : ''}
+    ${gym ? q(tr('Body parts'), esc([PTL.train[a.train], PTL.setup[a.setup]].filter(Boolean).join(', ')), chips('split', [['ded', 'Dedicated'], ['mix', 'Mix']]), `${d.split === 'auto' ? 'Auto: ' : ''}${esc(f.days.filter(x => x.k === 'gym').map(x => x.name).join(' | '))}${d.split !== 'auto' && aD.split !== d.split ? `. ${tr('Auto hota to {0}.', aD.split === 'ded' ? 'Dedicated' : 'Mix')}` : ''}`)
       + q(tr('Kis par zyada focus'), '', `<div class="chips" role="group">${T.FOCUS.map(p => `<button type="button" data-a="foc" data-i="${p}" aria-pressed="${d.focus.includes(p)}">${p}</button>`).join('')}</div>`, tr('Do tak chuno. Zaroori nahi hai.')) : ''}
     ${q('Cardio', '', chips('cardio', [['no', tr('Nahi')], ['less', tr('Kam')], ['more', tr('Zyada')]]), esc(f.cardio.why))}
     ${q(tr('Kitna mushkil'), esc(K.lvlOf(a)), chips('hard', [['light', tr('Halka')], ['normal', 'Normal'], ['hard', tr('Mushkil')]]), d.hard === 'auto' ? tr('Auto: level aur check-in ke hisaab se.') : '')}
@@ -72,7 +79,7 @@ async function make(c, ctx, d) {
 /* a new direction changes the diet that runs only when it has to do with food */
 const dirDiet = (ctx, dir) => dir.way !== 'auto' || dir.goal !== 'auto' || dir.fyes.length || dir.fno.length;
 function ready(c, tp, dp, ctx, tried) {
-  const to = s => ({ p: 'client', id: c.id, s }); page(`${head(tr('Plan taiyaar hai'))}<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${tr('Ab sirf check karke bhejo')}</b></span></div><div class="box">${tp ? row('lift', esc(tp.v.name), tr('{0} din · check karo', tp.f.n), 'tp', { cls: 'gold' }) : row('lift', 'Training plan', tried ? tr('Client agle hafte free nahi hai') : tr('Agle hafte ke plan me ye direction lagegi'), 'tp')}${dp ? row('food', esc(dp.v.name), tr('{0} meals · check karo', dp.v.meals.length), 'dp', { cls: 'gold' }) : row('food', 'Diet plan', c.note.skipDiet ? tr('Zaroorat nahi') : tr('Jo chal rahi hai wahi rahegi'), 'dp')}</div><button class="lk" type="button" data-a="ed">${tr('Direction badlo')}</button>`, { tp: () => go(to('train')), dp: () => go(to('diet')), ed: () => show(c, ctx) }); bar(''); scrollTo(0, 0);
+  const to = s => ({ p: 'client', id: c.id, s }), redo = !tp && !tried && ctx.cur; page(`${head(tr('Plan taiyaar hai'))}<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${tr('Ab sirf check karke bhejo')}</b></span></div><div class="box">${tp ? row('lift', esc(tp.v.name), tr('{0} din · check karo', tp.f.n), 'tp', { cls: 'gold' }) : row('lift', 'Training plan', tried ? tr('Client agle hafte free nahi hai') : tr('Client ke paas {0} tak ka plan hai. Ye direction uske baad lagegi.', K.dts(S.planLast(ctx.cur))), 'tp')}${dp ? row('food', esc(dp.v.name), tr('{0} meals · check karo', dp.v.meals.length), 'dp', { cls: 'gold' }) : row('food', 'Diet plan', c.note.skipDiet ? tr('Zaroorat nahi') : tr('Jo chal rahi hai wahi rahegi'), 'dp')}</div>${redo ? `<button class="btn wide gold" type="button" data-a="redo">${ic('ai')}${tr('Is hafte ka plan bhi abhi badlo')}</button>` : ''}<button class="lk" type="button" data-a="ed">${tr('Direction badlo')}</button>`, { redo: (i, b) => busy(b, async () => { if (await redoWeek(c, ctx)) go(to('train')); }), tp: () => go(to('train')), dp: () => go(to('diet')), ed: () => show(c, ctx) }); bar(''); scrollTo(0, 0);
 }
 function exPick(cb) {
   const list = q => exFind(q, 'All').slice(0, 60).map(r => `<button type="button" class="row ex" data-p="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(r.muscle)} · ${esc(r.equip)}</small></span></button>`).join('') || `<p class="note">${tr('Kuch nahi mila.')}</p>`, s = sheet(`<h2>${tr('Exercise chuno')}</h2><label class="find">${ic('search')}<input id="eQ" type="search" placeholder="${tr('Naam se dhoondo')}" autocomplete="off"></label><div class="plist" id="eL">${list('')}</div>`, { cls: 'tall' });

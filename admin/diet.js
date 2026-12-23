@@ -2,9 +2,9 @@
    Input: the assessment, the diet form, the coach's direction, the check-ins. Output: a finished one-day diet with 2–3 options for the big meals.
    dietSpec() decides (calories, protein, which foods are allowed, meal times), makeDiet() picks dishes and works out the amounts so the day hits the targets,
    checkDiet() looks at any diet (also one changed by hand). Same input, same diet. The rules and sources are in HANDOFF.md, section 0c ("The planner"). */
-import { tr } from './lang.js?v=29966941';
-import * as K from './coach.js?v=29966941';
-import { has, clamp, limits, dirOf, DIR0 } from './plan.js?v=29966941';
+import { tr } from './lang.js?v=29966958';
+import * as K from './coach.js?v=29966958';
+import { has, clamp, limits, dirOf, DIR0 } from './plan.js?v=29966958';
 const { DAY, k1 } = K;
 
 /* ================= may this client eat it? ================= */
