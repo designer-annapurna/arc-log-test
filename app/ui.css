@@ -178,7 +178,7 @@ html[data-theme] .rv-dock{background:color-mix(in srgb,var(--bg) 86%,transparent
 html[data-theme] .rv-row{padding:14px}
 html[data-theme] .rv-sets{color:var(--ink)}
 html[data-theme] .thumb{border-radius:14px}
-html[data-theme=light] .thumb.photo{background:#f4f6f5;border-color:#eef1ef}
+html[data-theme=light] .thumb.photo{background:#fff;border-color:#eef1ef}
 
 /* the photos in the last-workout card do not catch the tap: the whole card opens the workout */
 html[data-theme] .h2-last *{pointer-events:none}

@@ -4315,7 +4315,7 @@ function exInfo(ex, kbLate) {
   const sessions = S.workouts.filter(w => w.items.some(it => it.ex === ex.id)).length;
   const { m } = modal(`<div class="info">
     <div class="info-bar"><button class="info-back" data-a="x" type="button" aria-label="Wapas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span class="info-bt">Kaise karein</span><span style="width:44px"></span></div>
-    <div class="info-hero ${ph ? 'photo' : ''}">${ph ? `<img src="${vid ? vid.poster : ph}" alt="${esc(ex.name)} karte hue">` : (window.exImg ? exImg(ex) : '')}</div>
+    <div class="info-hero ${ph ? 'photo' : ''}${vid ? ' film' : ''}">${ph ? `<img src="${vid ? vid.poster : ph}" alt="${esc(ex.name)} karte hue">` : (window.exImg ? exImg(ex) : '')}</div>
     <div class="info-body">
       <h2 class="info-title">${esc(ex.name)}</h2>
       <div class="info-tags"><span class="tag mus">${esc(MH[ex.muscle] || ex.muscle)}</span><span class="tag">${esc(ex.equip)}</span></div>

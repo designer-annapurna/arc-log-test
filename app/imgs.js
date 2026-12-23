@@ -187,7 +187,7 @@
   const VIDEOS = new Set(["band-chest-press", "bench-press-barbell", "bench-press-smith-machine", "cable-crossover", "cable-fly-high-to-low", "chest-dip", "decline-bench-press-barbell", "decline-bench-press-dumbbell", "decline-bench-press-smith-machine", "decline-dumbbell-fly", "decline-machine-press", "decline-push-up", "diamond-push-up", "dumbbell-fly", "dumbbell-pullover", "flat-dumbbell-press", "floor-press-barbell", "floor-press-dumbbell", "hammer-strength-chest-press", "incline-bench-press-barbell", "incline-bench-press-dumbbell", "incline-bench-press-smith-machine", "incline-cable-fly", "incline-dumbbell-fly", "incline-machine-press", "incline-push-up", "knee-push-up", "landmine-press", "machine-chest-press", "machine-fly", "pec-deck", "plyo-push-up", "push-up", "ring-dip", "single-arm-cable-fly", "squeeze-press-dumbbell", "svend-press", "weighted-dip", "weighted-push-up", "wide-push-up"]);
   const key = ex => { const s = slug(ex.imgName || ex.name); return SAME[s] || s; };
   window.exPhoto = ex => { const k = key(ex); return PHOTOS.has(k) ? 'img/' + k + '.webp' + (VIDEOS.has(k) ? '?p=2' : '') : null; };
-  window.exVideo = ex => { const k = key(ex); return VIDEOS.has(k) ? { src: 'vid/' + k + '.mp4?p=1', poster: 'vid/' + k + '.webp?p=1' } : null; };
+  window.exVideo = ex => { const k = key(ex); return VIDEOS.has(k) ? { src: 'vid/' + k + '.mp4?p=1', poster: 'vid/' + k + '.webp?p=2' } : null; };
   const cache = new Map();
   window.exImg = ex => {
     const key = ex.muscle === 'Chest' ? ex.id + ex.name : '_default';
