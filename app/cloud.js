@@ -340,8 +340,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('online', () => sessionCheck(auth.currentUser));
 async function kickOut(user) {
   if (kicking || !sameUser(user)) return; kicking = true;
-  /* changes still waiting go up first, brought together with what the new phone did (8 s at most; later they stay on this phone for its next login) */
-  for (let i = 0; i < 80 && sameUser(user) && uidNow && App.accMode() === 'full' && (isDirty() || pending); i++) {
+  /* changes still waiting go up first, brought together with what the new phone did (20 s at most, a slow net needs about 12; later they stay on this phone for its next login) */
+  for (let i = 0; i < 200 && sameUser(user) && uidNow && App.accMode() === 'full' && (isDirty() || pending); i++) {
     if (i % 20 === 0 && !pending && !loading) { if (loaded) sendNow(); else load(user); }
     await new Promise(r => setTimeout(r, 100)); }
   try { localStorage.removeItem(SID(user.uid)); sessionStorage.setItem('arc_kicked', '1'); } catch (e) { }
