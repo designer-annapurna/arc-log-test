@@ -2,8 +2,8 @@
    Reads: access, admin_notes, pt, payments, config on every start (kept on the phone for a fast start), the rest when a page needs it.
    Writes: same documents and fields as before, the client app reads them. Only the admin account may write: the Firestore rules decide that,
    not this file (so no email address stands in this public code). Every write is one batch (all of it or nothing) and gives up after 15 s with a clear message. */
-import * as K from './coach.js?v=29966876';
-import { tr } from './lang.js?v=29966876';
+import * as K from './coach.js?v=29966892';
+import { tr } from './lang.js?v=29966892';
 const { DAY, now, ymdA, ymdT, itCalc, tpEx, tpRun, tpClone, dpClone, fixA } = K;
 const V = '13.5.1', FB = `https://www.gstatic.com/firebasejs/${V}/`;
 const { initializeApp } = await import(FB + 'firebase-app.js');
@@ -238,12 +238,13 @@ export function jobs(c, q = quickNow(c)) {
   const last = q.ci[q.ci.length - 1], sun = sunday(), today = new Date().setHours(0, 0, 0, 0), end = planLast(q.tp);
   const due = !q.tp || (end && end - today <= DAY), wk = last && !q.rp.has(last.id);
   /* the week page has the report and the next plan on it, so both are one job */
-  if (wk) add('week', 'me', last.pain ? 1.5 : 2, last.pain ? tr('Dard bataya hai') : tr('Check-in aaya hai'), due ? tr('Report likho, agla plan bhejo') : tr('Report likho'), { pain: !!last.pain, w: last.id });
-  else if (!q.tp) add('train', 'me', 3, tr('Training plan banana hai'), tr('Abhi koi plan nahi bheja'));
-  else if (due) add('train', 'me', 3, tr('Agle hafte ka plan banao'), end < today ? tr('Pichhla plan {0} ko khatam hua', K.dts(end)) : end === today ? tr('Ye plan aaj khatam hoga') : tr('Ye plan kal khatam hoga'));
-  if (!q.dp && !c.note.skipDiet) add('diet', 'me', 4, tr('Diet plan banana hai'), tr('Abhi koi diet nahi bheji'));
-  if (P.submittedAt < sun && !q.ci.some(x => x.id === ymdA(new Date(sun))) && new Date().getDay() !== 0) add('ci', 'wait', 2, tr('Sunday check-in nahi bhara'), 'Sunday ' + K.dts(sun));
-  return out;
+  if (wk) add('week', 'me', last.pain ? 1.5 : 2, last.pain ? tr('Dard bataya hai') : tr('Check-in aaya hai'), due ? tr('Report aur agla plan taiyaar, check karo') : tr('Report taiyaar, check karo'), { pain: !!last.pain, w: last.id });
+  else if (!q.tp && !(c.note.dir && c.note.dir.at)) { add('dir', 'me', 2.5, tr('Form aaya hai'), tr('Form dekho, direction do, plan ban jayega')); return waitCi(); }
+  else if (!q.tp) add('train', 'me', 3, tr('Plan taiyaar hai'), tr('Check karke bhejo'));
+  else if (due) add('train', 'me', 3, tr('Agle hafte ka plan taiyaar'), end < today ? tr('Pichhla plan {0} ko khatam hua', K.dts(end)) : end === today ? tr('Ye plan aaj khatam hoga') : tr('Ye plan kal khatam hoga'));
+  if (!q.dp && !c.note.skipDiet) add('diet', 'me', 4, c.note.dir && c.note.dir.at ? tr('Diet taiyaar hai') : tr('Diet plan banana hai'), c.note.dir && c.note.dir.at ? tr('Check karke bhejo') : tr('Abhi koi diet nahi bheji'));
+  return waitCi();
+  function waitCi() { if (P.submittedAt < sun && !q.ci.some(x => x.id === ymdA(new Date(sun))) && new Date().getDay() !== 0) add('ci', 'wait', 2, tr('Sunday check-in nahi bhara'), 'Sunday ' + K.dts(sun)); return out; }
 }
 
 /* TEST copy only: login of the made-up trainer */

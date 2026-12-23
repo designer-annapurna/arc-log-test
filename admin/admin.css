@@ -12,7 +12,7 @@ html[data-theme=light]{--bg:#edf1ee;--sf:#fff;--sf2:#e3eae5;--hair:rgba(15,23,42
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;background:var(--bg)}html.locked{overflow:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 "Fira Sans",system-ui,sans-serif;overflow-x:clip;overscroll-behavior-y:contain;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
-body.sub{padding-bottom:calc(28px + env(safe-area-inset-bottom))}body.hasbar{padding-bottom:calc(112px + env(safe-area-inset-bottom))}body.out{padding:0}
+body.sub{padding-bottom:calc(28px + env(safe-area-inset-bottom))}body.hasbar{padding-bottom:calc(132px + env(safe-area-inset-bottom))}body.out{padding:0}
 h1,h2,p{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}a{color:inherit;text-decoration:none}svg{width:1.35em;height:1.35em;flex:none;display:block}em{font-style:normal}
 :focus-visible{outline:3px solid #38d6ff;outline-offset:2px}
 .sp{flex:1;min-width:0}.mute{color:var(--mute)}.brk{word-break:break-all}.am{color:var(--am)}.red-t{color:var(--bad)!important}
@@ -146,3 +146,30 @@ body:has(.hero) #top{color:#fff;background:linear-gradient(rgba(5,8,13,.6),trans
 @media(min-width:672px){.hero{margin:6px 0 0;padding-top:24px;height:310px}.hero::before{border-radius:28px;background-position:0 0,50% 54%;-webkit-mask-image:none;mask-image:none}body:has(.hero) #top{color:inherit;background:color-mix(in srgb,var(--bg) 86%,transparent)}body:has(.hero) #top .rb{background:var(--sf2);color:var(--ink)}html body:has(.hero) #top .brand b{color:var(--ont)}body:has(.hero) #top .brand em{background:var(--gt);color:var(--gont)}}
 @media(min-width:700px){.modal{align-items:center}.sheet{border-radius:28px;max-height:86dvh;animation-name:pop}.modal.tall .sheet{height:80dvh}@keyframes pop{from{opacity:0;transform:translateY(24px) scale(.97)}}.modal.out .sheet{animation-name:pop}.cells{grid-template-columns:repeat(3,1fr)}#tabs{left:50%;right:auto;bottom:16px;width:420px;margin-left:-210px;border-radius:28px;grid-template-columns:repeat(3,1fr);box-shadow:0 0 0 1px var(--hair),var(--deep)}body{padding-bottom:120px}}
 @media(hover:hover){button.row:hover,summary.row:hover{background:color-mix(in srgb,var(--sf2) 55%,transparent)}.btn:hover{filter:brightness(1.06)}.job:hover{border-color:color-mix(in srgb,var(--ok) 35%,transparent)}}
+
+/* ---------- the coach's direction, and what the app says about its own plan ---------- */
+.dq{margin-top:12px}
+.dq h3{margin:0;font-size:17px;font-weight:700}
+.dq .chips{margin-top:12px}
+.dq .l{margin:14px 0 0}
+.dq .l+.chips{margin-top:8px}
+.said{margin-top:4px;color:var(--mute);font-size:15px;overflow-wrap:anywhere}
+.said b{font-weight:600}
+.dq .in{margin-top:12px}
+.rl{display:flex;gap:12px;padding:9px 0}
+.rl i{flex:none;width:10px;height:10px;margin-top:7px;border-radius:50%;background:var(--ok)}
+.rl.am i{background:var(--am)}
+.rl.bad i{background:var(--bad)}
+.rl b,.rl small{display:block;overflow-wrap:anywhere}
+.rl b{font-weight:600}
+.rl small{color:var(--mute);font-size:14.5px}
+.rl.bad b{color:var(--bad)}
+.rd .btn{margin-top:12px}
+.alarm.am{background:var(--gt);color:var(--ink)}
+.alarm.am i,.alarm.am b{color:var(--gont)}
+.why{margin:12px 0;border-radius:var(--r2);background:var(--sf2)}
+.why summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 16px;font-weight:600;cursor:pointer;list-style:none}
+.why summary::-webkit-details-marker{display:none}
+.why summary svg{width:20px;height:20px}
+.why ul{margin:0;padding:0 18px 14px 34px}
+.why li{margin-top:5px;font-size:15px}

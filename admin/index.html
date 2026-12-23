@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0a0b0e">
 <title>TEST Arc Admin</title>
-<style>#tstMark{position:fixed;z-index:2147483647;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);pointer-events:none;background:#ff7a00;color:#000;font:800 11px/16px system-ui,sans-serif;padding:0 9px;border-radius:0 0 8px 8px;white-space:nowrap}@media print{#tstMark{display:none}}</style><script>/* TEST copy, made by arc-log-dev/staging/make_test.py */window.ARC_TEST="29966876";addEventListener('DOMContentLoaded',()=>{const m=document.createElement('div');m.id='tstMark';m.setAttribute('aria-hidden','true');m.textContent="TEST \u00b7 v206 \u00b7 23 Dec 13:26";document.documentElement.appendChild(m)})</script>
+<style>#tstMark{position:fixed;z-index:2147483647;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);pointer-events:none;background:#ff7a00;color:#000;font:800 11px/16px system-ui,sans-serif;padding:0 9px;border-radius:0 0 8px 8px;white-space:nowrap}@media print{#tstMark{display:none}}</style><script>/* TEST copy, made by arc-log-dev/staging/make_test.py */window.ARC_TEST="29966892";addEventListener('DOMContentLoaded',()=>{const m=document.createElement('div');m.id='tstMark';m.setAttribute('aria-hidden','true');m.textContent="TEST \u00b7 v207 \u00b7 23 Dec 13:42";document.documentElement.appendChild(m)})</script>
 
 <link rel="manifest" href="/arc-log-test/admin/admin.webmanifest">
 <script>/* theme before the first paint: system, dark or light; the installed app's frame gets the same colour */
@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Fira+Sans:wght@400;600;700&display=swap" rel="stylesheet" crossorigin>
-<link rel="stylesheet" href="/arc-log-test/admin/admin.css?v=29966876">
+<link rel="stylesheet" href="/arc-log-test/admin/admin.css?v=29966892">
 </head>
 <body>
 <div id="boot" aria-hidden="true"><span class="brand">ARC <b>LOG</b><em>Admin</em></span><i></i></div>
@@ -40,14 +40,14 @@
   <button type="button" data-t="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h11M7 9h11M7 4h3.5a5 5 0 0 1 0 10H7l8 7"/></svg><span>Paise</span></button>
 </nav>
 <noscript>Is app ko JavaScript chahiye.</noscript>
-<script crossorigin src="https://designer-annapurna.github.io/arc-log-test/app/imgs.js?v=29966876"></script>
-<script crossorigin src="https://designer-annapurna.github.io/arc-log-test/app/pdf.js?v=29966876"></script>
+<script crossorigin src="https://designer-annapurna.github.io/arc-log-test/app/imgs.js?v=29966892"></script>
+<script crossorigin src="https://designer-annapurna.github.io/arc-log-test/app/pdf.js?v=29966892"></script>
 <script>/* the app could not start (no net at the first open, or a file did not arrive): say so instead of waiting for ever */
 (() => { const say = () => { const b = document.getElementById('boot'); if (!b || b.classList.contains('gone')) return; b.removeAttribute('aria-hidden'); b.classList.add('stuck'); let en = false; try { en = localStorage.getItem('arcadm_lang') === 'en'; } catch (e) { } const T = en ? ['The app could not open', 'Check your internet and open it again. Your data is safe.', 'Open again'] : ['App khul nahi paya', 'Internet check karo, phir dobara kholo. Data safe hai.', 'Dobara kholo']; b.innerHTML = `<div role="alert"><b>${T[0]}</b><p>${T[1]}</p><button class="btn" type="button">${T[2]}</button></div>`; b.querySelector('button').onclick = () => location.reload(); };
   setTimeout(say, 15000); window.__noStart = say; })();</script>
-<script type="module" src="/arc-log-test/admin/admin.js?v=29966876" onerror="__noStart()"></script>
+<script type="module" src="/arc-log-test/admin/admin.js?v=29966892" onerror="__noStart()"></script>
 <script type="module">/* TEST copy only */
-import { testLogin } from './data.js?v=29966876';
+import { testLogin } from './data.js?v=29966892';
 const put = () => { const g = document.querySelector('.login .gbtn'); if (!g || document.getElementById('tstLog')) return; const f = document.createElement('form'); f.id = 'tstLog'; f.style.cssText = 'display:grid;gap:8px;margin-top:12px';
   f.innerHTML = '<input id="tstE" type="email" autocomplete="username" placeholder="Test trainer email" aria-label="Test trainer email" style="min-height:46px;padding:0 12px;border-radius:12px"><input id="tstP" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" style="min-height:46px;padding:0 12px;border-radius:12px"><button class="btn alt wide" id="tstGo">Test trainer login</button><p id="tstM" role="alert" style="margin:0"></p>';
   f.addEventListener('submit', e => { e.preventDefault(); testLogin(f.querySelector('#tstE').value.trim(), f.querySelector('#tstP').value).catch(x => { f.querySelector('#tstM').textContent = 'Login nahi hua: ' + (x.code || x.message); }); }); g.after(f); };
