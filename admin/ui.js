@@ -2,7 +2,7 @@
 
    Routes: one object per page, e.g. { p: 'client', id, s: 'week', w }. It lives in history.state as { r: route, n: depth, m: open sheets },
    so the phone's back button always goes exactly one step back: sheet → page → tab → "Aaj" → out. Nothing else touches the history. */
-import { tr } from './lang.js?v=29967597';
+import { tr } from './lang.js?v=29967601';
 export const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
