@@ -376,8 +376,29 @@ const ROW_BACK = false;   /* v155: true = undo the Barbell Row merge */
     LIB.splice(at('Outdoor Walk') + 1, 0, ...['Treadmill Walk', 'Incline Treadmill Walk', 'Slow Walk', 'Treadmill Run'].map(n => mv.find(e => e.name === n && e !== sp)).filter(Boolean)); }
   /* Arms split into Biceps / Triceps / Forearms */
   for (const e of LIB) if (e.muscle === 'Arms') { const n = e.name.toLowerCase();
-    e.muscle = /wrist|pinch|dead hang/.test(n) ? 'Forearms' : /curl/.test(n) ? 'Biceps' : 'Triceps'; } }
+    e.muscle = /wrist|pinch|dead hang/.test(n) ? 'Forearms' : /curl/.test(n) ? 'Biceps' : 'Triceps'; }
+  /* v165: exercises that belong to more than one part. `muscle` stays the main part (photo, steps, set type, planner, share);
+     `also` = the other parts whose list shows the exercise too. To add one: write its name (as shown in the app) under the extra part. */
+  const ALSO = {
+    Chest: ['Close-grip Bench Press', 'Tricep Dip', 'Shoulder Parallel Bar Dip', 'Shoulder Parallel Bar Dip (Weighted)'],
+    Back: ['Dumbbell Pullover', 'Romanian Deadlift', 'Romanian Deadlift (Dumbbell)', 'Stiff-leg Deadlift', 'Rear Delt Fly', 'Reverse Pec Deck', 'Cable Rear Delt Fly', 'Bent-over Rear Delt Raise', 'Band Pull-apart', 'Y-Raise',
+      'Shrug', 'Shrug (Barbell)', 'Shrug (Machine)', 'Shrug (Smith Machine)', 'Shrug (Cable)', 'Close-Grip Pull-up', 'Dead Hang (seconds)', 'Bird Dog', 'Rowing Machine (minutes)'],
+    Legs: ['Deadlift', 'Sumo Deadlift', 'Trap Bar Deadlift', 'Deficit Deadlift', 'Dumbbell Deadlift', 'Good Morning', 'Back Extension (Hyperextension)', 'Weighted Back Extension', 'Reverse Hyperextension',
+      'Thruster', 'Dumbbell Thruster', 'Kettlebell Swing', 'Sled Push (meters)', 'Sled Pull (meters)', 'Wall Ball', 'Stair Climber (minutes)'],
+    Shoulders: ['Face Pull', 'Landmine Press', 'Thruster', 'Dumbbell Thruster', 'Kettlebell Clean and Press', 'Turkish Get-up', 'Battle Ropes (seconds)'],
+    Biceps: ['Chin-up', 'Weighted Chin-up', 'Reverse-grip Lat Pulldown'],
+    Triceps: ['Diamond Push-up', 'Chest Parallel Bar Dip', 'Chest Parallel Bar Dip (Weighted)', 'Ring Dip', 'Shoulder Parallel Bar Dip', 'Shoulder Parallel Bar Dip (Weighted)'],
+    Forearms: ['Hammer Curl', 'Rope Hammer Curl (Cable)', 'Cross-body Hammer Curl', 'Reverse Curl', 'Reverse Cable Curl (Zig-zag)', 'Zottman Curl', "Farmer's Walk (meters)"],
+    Core: ['Renegade Row', 'Superman', 'Turkish Get-up', 'Bear Crawl (meters)'],
+    'Full body': ['Push Press', 'Mountain Climber', 'Rowing Machine (minutes)', 'Ski Erg (minutes)', 'Assault Bike (minutes)', 'Swimming (minutes)', 'Jumping Jacks'],
+    Cardio: ['Mountain Climber', 'Jump Squat', 'Box Jump', 'Burpee', 'Kettlebell Swing', 'Battle Ropes (seconds)', 'Sled Push (meters)', 'Sled Pull (meters)', 'Wall Ball', 'Man Maker', 'Bear Crawl (meters)',
+      'Treadmill Run', 'Treadmill Walk', 'Incline Treadmill Walk', 'Sprint', 'Easy Run', 'Outdoor Walk', 'Slow Walk'] };
+  for (const p in ALSO) for (const n of ALSO[p]) for (const e of LIB) if (e.name === n && e.muscle !== p) (e.also = e.also || []).push(p); }
 /* end of library */
+/* every part of an exercise, the main one first */
+const partsOf = e => [...new Set([e.muscle, ...(e.also || [])])].filter(Boolean);
+const inPart = (e, p) => p === 'All' || partsOf(e).includes(p);
+const partsTxt = e => partsOf(e).map(p => MH[p] || p).join(', ');
 
 /* ---------- data ---------- */
 function fresh() {
@@ -922,10 +943,10 @@ function lev1(a, b) { /* true when a and b differ by at most one edit */
     if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } }
   return d + (a.length - i) + (b.length - j) <= 1; }
 const searchCache = new Map();
-function exHay(e) { const k = e.id + '|' + e.name + '|' + e.muscle; let h = searchCache.get(k);
-  if (!h) { const words = (e.name + ' ' + e.equip + ' ' + e.muscle + ' ' + (MH[e.muscle] || '')).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+function exHay(e) { const k = e.id + '|' + e.name + '|' + partsOf(e).join(); let h = searchCache.get(k);
+  if (!h) { const words = (e.name + ' ' + e.equip + ' ' + partsOf(e).join(' ') + ' ' + partsTxt(e)).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     const nw = e.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), starts = []; let p = 0; for (const w of nw) { starts.push(p); p += w.length; }
-    h = { name: squash(e.name), all: squash(e.name + ' ' + e.equip + ' ' + e.muscle), words, starts: new Set(starts) }; searchCache.set(k, h); }
+    h = { name: squash(e.name), all: squash(e.name + ' ' + e.equip + ' ' + partsOf(e).join(' ')), words, starts: new Set(starts) }; searchCache.set(k, h); }
   return h; }
 /* text found in the name, starting at the beginning of one of its words ("tbar" in "T-Bar Row", not in "squaT BARbell") */
 function atWord(h, t) { if (!t) return false; for (let i = h.name.indexOf(t); i >= 0; i = h.name.indexOf(t, i + 1)) if (h.starts.has(i)) return true; return false; }
@@ -4172,9 +4193,9 @@ function pickExercises(ctx, restore) {
   let pinned = new Set(sel);   /* chosen ones go on top when browsing without search */
   const justPicked = new Set();
   const keep = () => { if (typeof ctx !== 'function' && !done) pickSave({ ctx, sel: [...sel], q, mus }); };
-  const rowHtml = (e, si) => `<div class="pick ${si >= 0 ? 'sel' : ''}" data-id="${e.id}"${si >= 0 ? ` data-si="${si}"` : ''} role="checkbox" tabindex="0" aria-checked="${si >= 0}"><span class="pk-th">${thumb(e)}${si >= 0 ? `<span class="pk-tick pk-num" aria-label="${L('Number', 'Number')} ${si + 1}">${si + 1}</span>` : ''}</span><span class="sp"><b>${esc(e.name)}</b><br><span class="m">${esc(MH[e.muscle] || e.muscle)} · ${esc(e.equip)}</span></span><span class="pk-info" data-info="${e.id}" role="button" tabindex="0" aria-label="${esc(e.name)} kaise karein"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></span></div>`;
+  const rowHtml = (e, si) => `<div class="pick ${si >= 0 ? 'sel' : ''}" data-id="${e.id}"${si >= 0 ? ` data-si="${si}"` : ''} role="checkbox" tabindex="0" aria-checked="${si >= 0}"><span class="pk-th">${thumb(e)}${si >= 0 ? `<span class="pk-tick pk-num" aria-label="${L('Number', 'Number')} ${si + 1}">${si + 1}</span>` : ''}</span><span class="sp"><b>${esc(e.name)}</b><br><span class="m">${esc(partsTxt(e))} · ${esc(e.equip)}</span></span><span class="pk-info" data-info="${e.id}" role="button" tabindex="0" aria-label="${esc(e.name)} kaise karein"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></span></div>`;
   const listHtml = () => {
-    const matched = allEx().filter(e => !e.hidden && (mus === 'All' || e.muscle === mus)).map(e => [e, exScore(e, q)]).filter(([, sc]) => sc > 0);
+    const matched = allEx().filter(e => !e.hidden && inPart(e, mus)).map(e => [e, exScore(e, q)]).filter(([, sc]) => sc > 0);
     const out = [];
     if (String(q || '').trim()) {
       matched.sort((a, b) => (b[1] - a[1]) || a[0].name.localeCompare(b[0].name));
@@ -4324,7 +4345,7 @@ function exInfo(ex, kbLate) {
     <div class="info-hero ${ph ? 'photo' : ''}${vid ? ' film' : ''}">${ph ? `<img src="${vid ? vid.poster : ph}" alt="${esc(ex.name)} karte hue">` : (window.exImg ? exImg(ex) : '')}</div>
     <div class="info-body">
       <h2 class="info-title">${esc(ex.name)}</h2>
-      <div class="info-tags"><span class="tag mus">${esc(MH[ex.muscle] || ex.muscle)}</span><span class="tag">${esc(ex.equip)}</span></div>
+      <div class="info-tags">${partsOf(ex).map(p => `<span class="tag mus">${esc(MH[p] || p)}</span>`).join('')}<span class="tag">${esc(ex.equip)}</span></div>
       ${sessions ? exStats(ex, sessions) + (exType(ex).k === 'kt' ? (r => r.long ? `<div class="run-rec lt">${[[UIC.route, L('Sabse lamba run', 'Longest run'), r.long], [UIC.bolt, L('Sabse tez pace', 'Fastest pace'), r.fast]].map(([ic, t, x]) => x ? `<div class="rr"><span class="rr-ic" aria-hidden="true">${ic}</span><span class="sp"><span class="small mute">${t}</span><span class="rr-v"><b>${kmTxt(x.km)}</b><i>·</i><b>${fmtDur(x.r)}</b><i>·</i><b class="ok">${paceTxt(runPace(x))}</b></span></span></div>` : '').join('')}</div>` : '')(runBests(ex.id)) : '') + lastTime(ex) : ''}
       <p class="info-h">Steps</p>
       ${steps ? `<ol class="steps">${steps.map((x, k) => { const m = String(x).match(/^(.+?[.!?])\s+(.+)$/); return `<li><span class="num">${k + 1}</span><span class="st-tx">${m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : `<span class="st-one">${esc(x)}</span>`}</span></li>`; }).join('')}</ol>` : '<div class="info-empty">Is exercise ke steps jald jodenge.</div>'}
@@ -5225,10 +5246,10 @@ function progPicker(used) {
   const info = used.map(e => { const ws = S.workouts.filter(w => w.items.some(it => it.ex === e.id)), T = exType(e), hasW = T.k === 'wr' || T.k === 'wd';
     const top = Math.max(0, ...ws.flatMap(w => w.items.filter(it => it.ex === e.id).flatMap(it => it.sets.map(s => T.k === 'kt' ? s.km || 0 : hasW ? s.w || 0 : s.r || 0))));
     return { e, n: ws.length, last: Math.max(...ws.map(w => w.start)), top: T.k === 'kt' ? kmTxt(top) : hasW ? kg(top) + ' kg' : kg(top) + (T.k === 't' ? ' ' + T.u : T.k === 'd' ? ' m' : ' reps') }; });
-  const muscles = MUSCLES.filter(x => used.some(e => e.muscle === x));
+  const muscles = MUSCLES.filter(x => used.some(e => inPart(e, x)));
   const rows = () => {
-    const list = info.filter(o => (mus === 'All' || o.e.muscle === mus) && exScore(o.e, q) > 0).sort((a, b) => (q ? exScore(b.e, q) - exScore(a.e, q) : 0) || b.last - a.last);
-    return list.map(o => `<button class="pg-row ${o.e.id === progEx ? 'on' : ''}" data-id="${o.e.id}" type="button">${thumb(o.e, 'sm')}<span class="sp"><b>${esc(o.e.name)}</b><span class="small mute">${esc(MH[o.e.muscle] || o.e.muscle)} · ${L(o.n + ' baar', o.n + (o.n === 1 ? ' time' : ' times'))} · ${fmtDate(o.last)}</span></span><span class="pg-pr"><b>${o.top}</b><span>PR</span></span></button>`).join('') || '<p class="mute" style="padding:12px 4px">Kuch nahi mila.</p>'; };
+    const list = info.filter(o => inPart(o.e, mus) && exScore(o.e, q) > 0).sort((a, b) => (q ? exScore(b.e, q) - exScore(a.e, q) : 0) || b.last - a.last);
+    return list.map(o => `<button class="pg-row ${o.e.id === progEx ? 'on' : ''}" data-id="${o.e.id}" type="button">${thumb(o.e, 'sm')}<span class="sp"><b>${esc(o.e.name)}</b><span class="small mute">${esc(partsTxt(o.e))} · ${L(o.n + ' baar', o.n + (o.n === 1 ? ' time' : ' times'))} · ${fmtDate(o.last)}</span></span><span class="pg-pr"><b>${o.top}</b><span>PR</span></span></button>`).join('') || '<p class="mute" style="padding:12px 4px">Kuch nahi mila.</p>'; };
   const { m, close } = modal(`<p class="h" style="margin:0">Exercise chuno</p>
     <input class="in" id="pgQ" placeholder="Search…" type="search" autocomplete="off" style="margin-top:10px">
     ${muscles.length > 1 ? `<div class="filters" id="pgF">${['All', ...muscles.filter(m => m === 'Running'), ...muscles.filter(m => m !== 'Running')].map(x => `<button type="button" data-m="${x}" aria-pressed="${x === 'All'}">${x === 'All' ? 'Sab' : MH[x]}</button>`).join('')}</div>` : ''}

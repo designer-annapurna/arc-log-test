@@ -1,14 +1,14 @@
 /* Arc Admin: the coach's direction and the plans the app makes by itself.
    dirPage: the client's form, read by the app and next to every question, then the coach's own short form (everything starts on Auto), then "make the plan".
    buildTrain / buildDiet: drafts from the forms, the direction and the check-ins. madeBox: why the plan is like this and what to look at. */
-import * as K from './coach.js?v=29967244';
-import * as S from './data.js?v=29967244';
-import * as T from './plan.js?v=29967244';
-import * as F from './diet.js?v=29967244';
-import { $, ic, R, go, sheet, toast, busy } from './ui.js?v=29967244';
-import { tr } from './lang.js?v=29967244';
-import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29967244';
-import { withData, noForm, putDrafts, redoWeek, dietForm, asmtForm } from './coachpages.js?v=29967244';
+import * as K from './coach.js?v=29967340';
+import * as S from './data.js?v=29967340';
+import * as T from './plan.js?v=29967340';
+import * as F from './diet.js?v=29967340';
+import { $, ic, R, go, sheet, toast, busy } from './ui.js?v=29967340';
+import { tr } from './lang.js?v=29967340';
+import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29967340';
+import { withData, noForm, putDrafts, redoWeek, dietForm, asmtForm } from './coachpages.js?v=29967340';
 const { ls, why } = S, { esc, k1, PTL, DAY } = K, JP = o => JSON.parse(JSON.stringify(o)), ymdMs = s => new Date(s + 'T00:00:00').getTime();
 
 /* ---------- drafts ---------- */
@@ -83,7 +83,7 @@ function ready(c, tp, dp, ctx, tried) {
   const to = s => ({ p: 'client', id: c.id, s }), redo = !tp && !tried && ctx.cur; page(`${head(tr('Plan taiyaar hai'))}<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${tr('Ab sirf check karke bhejo')}</b></span></div><div class="box">${tp ? row('lift', esc(tp.v.name), tr('{0} din · check karo', tp.f.n), 'tp', { cls: 'gold' }) : row('lift', 'Training plan', tried ? tr('Client agle hafte free nahi hai') : tr('Client ke paas {0} tak ka plan hai. Ye direction uske baad lagegi.', K.dts(S.planLast(ctx.cur))), 'tp')}${dp ? row('food', esc(dp.v.name), tr('{0} meals · check karo', dp.v.meals.length), 'dp', { cls: 'gold' }) : row('food', 'Diet plan', c.note.skipDiet ? tr('Zaroorat nahi') : tr('Jo chal rahi hai wahi rahegi'), 'dp')}</div>${redo ? `<button class="btn wide gold" type="button" data-a="redo">${ic('ai')}${tr('Is hafte ka plan bhi abhi badlo')}</button>` : ''}<button class="lk" type="button" data-a="ed">${tr('Direction badlo')}</button>`, { redo: (i, b) => busy(b, async () => { if (await redoWeek(c, ctx)) go(to('train')); }), tp: () => go(to('train')), dp: () => go(to('diet')), ed: () => show(c, ctx) }); bar(''); scrollTo(0, 0);
 }
 function exPick(cb) {
-  const list = q => exFind(q, 'All').slice(0, 60).map(r => `<button type="button" class="row ex" data-p="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(r.muscle)} · ${esc(r.equip)}</small></span></button>`).join('') || `<p class="note">${tr('Kuch nahi mila.')}</p>`, s = sheet(`<h2>${tr('Exercise chuno')}</h2><label class="find">${ic('search')}<input id="eQ" type="search" placeholder="${tr('Naam se dhoondo')}" autocomplete="off"></label><div class="plist" id="eL">${list('')}</div>`, { cls: 'tall' });
+  const list = q => exFind(q, 'All').slice(0, 60).map(r => `<button type="button" class="row ex" data-p="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(K.partsOf(r).join(', '))} · ${esc(r.equip)}</small></span></button>`).join('') || `<p class="note">${tr('Kuch nahi mila.')}</p>`, s = sheet(`<h2>${tr('Exercise chuno')}</h2><label class="find">${ic('search')}<input id="eQ" type="search" placeholder="${tr('Naam se dhoondo')}" autocomplete="off"></label><div class="plist" id="eL">${list('')}</div>`, { cls: 'tall' });
   s.m.addEventListener('input', e => { if (e.target.id === 'eQ') $('eL').innerHTML = list(e.target.value); }); s.m.addEventListener('click', async e => { const b = e.target.closest('[data-p]'); if (!b) return; const r = K.rows().find(x => x.id === b.dataset.p); await s.close(); cb(r); });
 }
 function foodPick(L, cb) {

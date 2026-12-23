@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29967244';
+import { tr } from './lang.js?v=29967340';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -39,6 +39,8 @@ export function autoType(e) { if (e.k) return e.k; if (e.muscle === 'Running') r
   if (n.includes('(meters)')) return e.equip === 'Bodyweight' || e.equip === 'Other' && !/walk|sled/.test(n) ? 'd' : 'wd';
   if (e.equip === 'Bodyweight' && !n.startsWith('weighted')) return 'r'; return 'wr'; }
 
+/* every part of an exercise, the main one first (`also` comes from the library in app.js) */
+export const partsOf = r => [...new Set([r.muscle, ...(r.also || [])])].filter(Boolean);
 /* every built-in exercise with the admin's changes, plus the ones the admin added */
 export function rows() {
   const byBase = new Map(LIBS.cat.filter(d => d.base).map(d => [d.base, d]));

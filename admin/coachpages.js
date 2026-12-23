@@ -1,13 +1,13 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29967244';
-import * as S from './data.js?v=29967244';
-import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967244';
-import { tr } from './lang.js?v=29967244';
-import * as T from './plan.js?v=29967244';
-import * as F from './diet.js?v=29967244';
-import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29967244';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967244';
+import * as K from './coach.js?v=29967340';
+import * as S from './data.js?v=29967340';
+import { $, ic, R, go, swap, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967340';
+import { tr } from './lang.js?v=29967340';
+import * as T from './plan.js?v=29967340';
+import * as F from './diet.js?v=29967340';
+import { dirPage, buildTrain, buildDiet, planDue, curFaults, madeBox, forgetDir } from './dirpage.js?v=29967340';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967340';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });
@@ -182,7 +182,7 @@ function itemSheet(day, n0, save) {
     x.note = $('iN').value.trim(); await s.close(); save(); });
 }
 function pickSheet(cb) {
-  let q = '', mu = 'All'; const list = () => exFind(q, mu).slice(0, 80).map(r => `<button type="button" class="row ex" data-p="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(r.muscle)} · ${esc(r.equip)}</small></span><i class="go">${ic('plus', 2.4)}</i></button>`).join('') || '<p class="note">' + tr('Kuch nahi mila.') + '</p>';
+  let q = '', mu = 'All'; const list = () => exFind(q, mu).slice(0, 80).map(r => `<button type="button" class="row ex" data-p="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(K.partsOf(r).join(', '))} · ${esc(r.equip)}</small></span><i class="go">${ic('plus', 2.4)}</i></button>`).join('') || '<p class="note">' + tr('Kuch nahi mila.') + '</p>';
   const s = sheet(`<h2>${tr('Exercise jodo')}</h2><label class="find">${ic('search')}<input id="xQ" type="search" placeholder="${tr('Naam se dhoondo')}" autocomplete="off"></label>${mChips('All', 'data-m')}<div class="plist" id="xL">${list()}</div>`, { cls: 'tall' });
   s.m.addEventListener('input', e => { if (e.target.id === 'xQ') { q = e.target.value; $('xL').innerHTML = list(); } });
   s.m.addEventListener('click', async e => { const m = e.target.closest('[data-m]'); if (m) { mu = m.dataset.m; s.m.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b === m)); $('xL').innerHTML = list(); return; }

@@ -1,11 +1,11 @@
 /* Arc Admin (v200, written from scratch 22 Dec 2026). Three tabs: Aaj (what has to be done), Clients, Paise. Everything else is in Settings.
    A client has one page: on top what to do now, below it one row per job, and each job is its own page.
    data.js = Firebase, coach.js = coaching logic, ui.js = routes, sheets, motion. The pages are here and in coachpages.js. */
-import * as K from './coach.js?v=29967244';
-import * as S from './data.js?v=29967244';
-import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967244';
-import { coachPages, welSheet, forget } from './coachpages.js?v=29967244';
-import { tr, lazy, LANG, setLang } from './lang.js?v=29967244';
+import * as K from './coach.js?v=29967340';
+import * as S from './data.js?v=29967340';
+import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967340';
+import { coachPages, welSheet, forget } from './coachpages.js?v=29967340';
+import { tr, lazy, LANG, setLang } from './lang.js?v=29967340';
 const { D, nameOf, group, left, isPT, hasReq, fmtPh, why, ls } = S, { esc, dt, dts, dtt, DAY, now, ymdA } = K;
 const view = $('view');
 export const APP = S.APP;
@@ -297,10 +297,10 @@ const hasPhoto = r => window.exPhoto && window.exPhoto({ name: r.imgName || r.na
 export const thumb = r => { const p = r && hasPhoto(r); return `<span class="th">${p ? `<img src="${APP + p}" alt="" loading="lazy">` : r && window.exImg ? window.exImg({ id: r.id, name: r.name, muscle: r.muscle }) : ic('lift')}</span>`; };
 export const muscles = () => ['All', 'Running', ...K.LIBS.MUSCLES.filter(x => x !== 'Running')];
 export const mChips = (cur, a) => `<div class="chips scroll">${muscles().map(x => `<button type="button" ${a === 'data-m' ? 'data-m' : `data-a="${a}" data-i`}="${esc(x)}" aria-pressed="${x === cur}">${x === 'All' ? tr('Sab') : esc(x)}</button>`).join('')}</div>`;
-export const exFind = (q, m, gone) => { const ws = q.toLowerCase().split(/\s+/).filter(Boolean); return K.rows().filter(r => (gone || r.status !== 'deleted') && (m === 'All' || r.muscle === m) && ws.every(w => (r.name + ' ' + r.equip).toLowerCase().includes(w))).sort((x, y) => (y.status === 'added') - (x.status === 'added') || x.name.localeCompare(y.name)); };
+export const exFind = (q, m, gone) => { const ws = q.toLowerCase().split(/\s+/).filter(Boolean); return K.rows().filter(r => (gone || r.status !== 'deleted') && (m === 'All' || K.partsOf(r).includes(m)) && ws.every(w => (r.name + ' ' + r.equip).toLowerCase().includes(w))).sort((x, y) => (y.status === 'added') - (x.status === 'added') || x.name.localeCompare(y.name)); };
 function vEx(here) {
   if (!K.LIBS.raw.length) { page(head('Exercises') + loading, {}); S.library().then(() => here() && draw(0)).catch(x => here() && page(head('Exercises') + failed(x), {})); return; }
-  const list = () => { const L = exFind(eq, em, true), on = L.filter(r => r.status !== 'deleted'), off = L.filter(r => r.status === 'deleted'); const it = r => `<button class="row ex${r.status === 'deleted' ? ' off' : ''}" type="button" data-a="ed" data-i="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(r.muscle)} · ${esc(r.equip)}${r.status === 'added' ? tr(' · aapne jodi') : r.status === 'edited' ? tr(' · badli hui') : ''}</small></span></button>`;
+  const list = () => { const L = exFind(eq, em, true), on = L.filter(r => r.status !== 'deleted'), off = L.filter(r => r.status === 'deleted'); const it = r => `<button class="row ex${r.status === 'deleted' ? ' off' : ''}" type="button" data-a="ed" data-i="${esc(r.id)}">${thumb(r)}<span class="sp"><b>${esc(r.name)}</b><small>${esc(K.partsOf(r).join(', '))} · ${esc(r.equip)}${r.status === 'added' ? tr(' · aapne jodi') : r.status === 'edited' ? tr(' · badli hui') : ''}</small></span></button>`;
     return (on.length ? `<div class="box">${on.slice(0, 150).map(it).join('')}</div>${on.length > 150 ? `<p class="note c">${tr('{0} aur hain. Naam likh kar dhoondo.', on.length - 150)}</p>` : ''}` : empty('search', tr('Koi exercise nahi mili'), tr('Neeche se nayi jodo.'))) + (off.length ? `<h2 class="sh">${tr('Hatayi hui')}<span>${off.length}</span></h2><div class="box">${off.map(it).join('')}</div>` : ''); };
   page(`${head('Exercises', `<button class="rb" type="button" data-a="new" aria-label="${tr('Nayi exercise')}">${ic('plus', 2.4)}</button>`)}<label class="find">${ic('search')}<input id="eq" type="search" placeholder="${tr('Exercise dhoondo')}" value="${esc(eq)}" autocomplete="off"></label>${mChips(em, 'mus')}<div id="eL">${list()}</div>`,
     { mus: x => { em = x; draw(null); }, new: () => exSheet(null), ed: i => { const r = K.rows().find(x => x.id === i); if (r) r.status === 'deleted' ? exBack(r) : exSheet(r); } }, e => { if (e.target.id === 'eq') { eq = e.target.value; $('eL').innerHTML = list(); } });
