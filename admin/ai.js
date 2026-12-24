@@ -2,9 +2,9 @@
    The app has already worked out everything that is a number (planner: plan.js, diet.js): the message hands over all of it, so the AI only does what it is good at: read the client's own words, choose, explain and write.
    The answer has two parts: the whole plan to read in the chat, then the same plan as JSON for the app (K.tpParse, K.dpParse). Order of the text: client, my direction, the numbers, safety, how to build, lists, reply, last check.
    The words here are for the AI, so they are English and never translated; only what the planner says about this client (whyPlan, askPlan ...) comes in the app's language. */
-import * as K from './coach.js?v=29968335';
-import * as T from './plan.js?v=29968335';
-import * as F from './diet.js?v=29968335';
+import * as K from './coach.js?v=29968369';
+import * as T from './plan.js?v=29968369';
+import * as F from './diet.js?v=29968369';
 const { k1, PTL, TDOW, DAY } = K, has = T.has;
 /* what a client typed: one line, no quotes or brackets of its own, so it can neither end the quote nor look like the JSON */
 const q = (t, n = 400) => `"${String(t || '').replace(/\s+/g, ' ').replace(/["“”`]/g, "'").replace(/[{}]/g, '').trim().slice(0, n)}"`;
@@ -39,7 +39,7 @@ function dirText(dir, diet) {
     ...(diet ? [pick('way', { down: 'Weight must go down', same: 'Weight must stay the same', up: 'Weight must go up' }), on('kcal') && `Calories: ${dir.kcal} a day, my own number`, pick('prot', { low: 'Protein lower than usual', high: 'Protein higher than usual' }), on('meals') && `${dir.meals} meals a day`, pick('whey', { yes: 'Use whey protein', no: 'No whey protein' }), pick('budget', { low: 'Cheap food only', mid: 'Normal budget', high: 'Budget does not matter' }), dir.fyes.length && `MUST be in the diet: ${dir.fyes.join(', ')}`, dir.fno.length && `NEVER in the diet: ${dir.fno.join(', ')}`]
       : [on('train') && `Training: ${PTL.train[dir.train]}`, on('place') && `Place: ${PTL.setup[dir.place]}`, on('days') && `${dir.days} days a week`, Array.isArray(dir.off) && (dir.off.length ? `Keep free: ${dir.off.map(k => TDOW[k]).join(', ')}` : 'No day has to stay free'), pick('split', { ded: 'Dedicated body-part days', mix: 'Mixed body parts, every part twice' }), pick('mixrun', { more: 'More gym than running', same: 'Gym and running equal', less: 'More running than gym' }), pick('cardio', { no: 'No cardio', less: 'Little cardio', more: 'More cardio' }), pick('hard', { light: 'Keep it light', normal: 'Normal difficulty', hard: 'Make it hard' }), dir.race === 'no' ? 'Leave the running target out' : dir.race && typeof dir.race === 'object' && K.knownRace(dir.race) && `Running target: ${K.raceT(K.knownRace(dir.race))}`,
         dir.focus.length && `Extra focus: ${dir.focus.join(', ')}`, dir.must.length && `MUST be in the plan: ${exNames(dir.must)}`, dir.no.length && `NEVER in the plan: ${exNames(dir.no)}`]),
-    String(dir.note || '').trim() && `My own words, follow them exactly: ${q(dir.note, 1000)}`].filter(Boolean);
+    String(dir.note || '').trim() && `My own words, follow them exactly: ${q(dir.note, 1000)}`, !diet && T.noteNo(dir.note).length && `That means: no ${T.noteNo(dir.note).map(x => x.w).join(', no ')}, and no variation of it either. My app has already taken them out of the list and the plan`].filter(Boolean);
   return L.length ? `${lines(L)}\nThe choices above are already inside the numbers of section 4. My own words may not be: work them in yourself.` : 'I gave no special direction this time. Follow the numbers of section 4.';
 }
 const ORDER = `WHO WINS WHEN TWO THINGS DISAGREE
@@ -73,7 +73,7 @@ function frameLines(f, v) {
   return f.days.map((d, k) => { const D = v.days[k], at = dayAt(f.start, k); if (D.rest || !D.items.length) return `- ${at}: REST. Note: ${q(D.note, 200)}`;
     if (d.k === 'run') return `- ${at}: RUNNING ONLY, day name "${D.name}", no gym exercise. Day note: ${q(D.note, 200)}. Copy exactly: ${D.items.map(itemJ).join(', ')}`;
     const by = new Map(), last = D.items.filter(isCardio); D.items.filter(x => !isCardio(x)).forEach(x => { const o = by.get(x.muscle) || { s: 0, n: 0 }; o.s += x.sets; o.n++; by.set(x.muscle, o); });
-    return `- ${at}: GYM, day name "${D.name}". ${[...by].map(([p, o]) => `${p} ${o.s} sets in ${o.n} exercise${o.n > 1 ? 's' : ''}`).join(', ')}${d.focus && by.has('Legs') ? ` (legs start with ${d.focus === 'hip' ? 'a hip exercise: deadlift or thrust type' : 'a knee exercise: squat or press type'})` : ''}. ${last.length ? `At the end copy exactly: ${last.map(itemJ).join(', ')}. ` : ''}Day note: ${q(D.note, 200)}. About ${T.dayMin(D, f.min, f.per, f.cap.slow)} of ${f.min} min`; }).join('\n');
+    return `- ${at}: GYM, day name "${D.name}". ${[...by].map(([p, o]) => `${p} ${o.s} sets in ${o.n} exercise${o.n > 1 ? 's' : ''}`).join(', ')}${d.focus && by.has('Legs') ? ` (legs start with ${d.focus === 'hip' ? 'a hip exercise: hinge or thrust type' : 'a knee exercise: squat or press type'})` : ''}. ${last.length ? `At the end copy exactly: ${last.map(itemJ).join(', ')}. ` : ''}Day note: ${q(D.note, 200)}. About ${T.dayMin(D, f.min, f.per, f.cap.slow)} of ${f.min} min`; }).join('\n');
 }
 /* how much one gym day may hold for this client, and why (T.dayCap in plan.js) */
 function capLines(f, v) {
@@ -154,9 +154,9 @@ ${trainSafety(f)}
 ${gym ? `- Choose exercises from section 7 only, names letter by letter. Take from the movement lines first, the earlier the better. "Also allowed" is only for something the client or I ask for.
 - ${f.split === 'mix' ? 'Order: one big exercise for each body part first, then the second round, then arms, core last.' : 'Order: the body parts as in the day name, for each the big exercise first and the small one after it. Core last.'} No exercise twice on one day, a different movement line for each exercise of a body part, and when a body part comes on a second day, other exercises than on the first day.
 - With two or more leg exercises: one for the knee side (squat, press) and one for the hip side (hinge, curl, thrust). With two or more back exercises: one pulldown or pull-up and one row.
-- Reps: first big exercise of the first two body parts ${N.main}, other big ones ${N.big}, small ones ${N.iso}. Bodyweight: as many as fit the client's level, normally 8-15. Exercises with (seconds): ${N.sec} sec. Every set ends with ${N.rir} reps left in reserve, never to failure.
+- Reps: first big exercise of the first two body parts ${N.main}, other big ones ${N.big}, small ones ${N.iso}. Bodyweight: as many as fit the client's level, normally 8-15. Only an exercise with (seconds) in its name gets time: ${N.sec} sec. Every other one gets reps, Pallof Press too. Every set ends with ${N.rir} reps left in reserve, never to failure.
 - Rest: ${f.lim.bp || f.lim.heart ? '2 min for the first big exercise, 90 sec for everything else' : '2 min for the first big exercise, 90 sec for other big ones, 60 sec for small ones'}. 2 to 5 sets per exercise.
-${keep.length ? `- Keep what the client does now, so the weights can grow: ${keep.join(', ')}. Change one only for pain, a dislike, confusion or my direction, and say why.\n` : block ? '- A new block of six weeks starts: keep one or two big exercises, change the others to another one of the same movement line.\n' : ''}${f.drop.length ? `- The client did not understand: ${f.drop.map(r => r.name).join(', ')}. Give another one.\n` : ''}${f.did && f.did.left.length ? `- Not done last week: ${f.did.left.join(', ')}. Think about why (time, fear, machine busy) and make it easier to do.\n` : ''}- "note" of each exercise, at most 180 letters, in this order: weight or how to find it, rest, one cue that matters for this client. Example: "42.5 kg karo, pichhli baar 40 kg poora hua. 2 min rest. Kohni 45 degree"
+${keep.length ? `- Keep what the client does now, so the weights can grow: ${keep.join(', ')}. Change one only for pain, a dislike, confusion or my direction, and say why.\n` : block ? '- A new block of six weeks starts: keep one or two big exercises, change the others to another one of the same movement line.\n' : ''}${f.drop.length ? `- The client did not understand: ${f.drop.map(r => r.name).join(', ')}. Give another one.\n` : ''}${f.did && f.did.left.length ? `- Not done last week: ${f.did.left.join(', ')}. Think about why (time, fear, machine busy) and make it easier to do.\n` : ''}- "note" of each exercise, at most 180 letters, in this order: weight or how to find it, rest, one cue for this movement that matters for this client. Bodyweight and (seconds) exercises have no weight: leave that part out. Example: "42.5 kg karo, pichhli baar 40 kg poora hua. 2 min rest. Kohni 45 degree"
 ` : ''}- Copy the running and cardio items with their numbers unchanged; you may only make the note more personal. Two values are a range. "max": true means there is no running record: both numbers are the most that is allowed.
 
 ${gym ? `=== 7. EXERCISE LIST ===
@@ -168,9 +168,9 @@ Two parts in one message. Write in ${HINGLISH}. Exercise names stay as in the li
 PART 1, for me to read here in the chat. I must understand the whole plan without opening my app. Use these headings:
 **1. Client ko kaise samjha** : 4 to 6 points: goal, level, pain or illness, what the client wrote, what I asked for, and what each of them changed in this plan.${week ? `\n**2. Pichhle hafte se kya badla** : what went up, stayed or went down, and the reason in the numbers.` : '\n**2. Is hafte ka idea** : 2 or 3 sentences: what this week is for and how hard it should feel.'}
 **3. Hafta ek nazar me** : table with Din, Kya hai, Minute. All 7 days, rest days too.
-**4. Din by din** : every day from Monday to Sunday with its date and name. For a workout day the warm-up, then a table with Exercise, Sets × reps, Weight / pace, Rest, Dhyan rakho. Every exercise of the day, runs and cardio too. For a rest day one line.
+**4. Din by din** : every day from Monday to Sunday with its date and name. For a workout day the warm-up, then a table with Exercise, Sets × reps, Weight / pace, Rest, Dhyan rakho (only the cue: weight and rest have their own columns). Every exercise of the day, runs and cardio too. For a rest day one line.
 **5. Client ke liye note** : the same text as "note" in the JSON.${rp ? '\n**6. Client ke liye report** : the same text as "report" in the JSON.' : ''}
-**${rp ? 7 : 6}. Ye aap dekho** : what I must ask or check before sending (doctor, pain, an unclear answer, a target that is too fast), and where you changed something. At most 6 points, the most important first, each one a clear question or action. If there is nothing, say so.
+**${rp ? 7 : 6}. Ye aap dekho** : what I must ask or check before sending (doctor, pain, an unclear answer, a target that is too fast), and where you changed something. Only what is special for this client: nothing the form already answers, nothing general, nothing you can check yourself. Often 1 to 3 points are enough, never more than 5, the most important first, each one a clear question or action. If there is nothing, say so.
 
 PART 2, for my app: the heading **App ke liye code**, then ONE code block with this JSON, exactly the same plan as in part 1. Nothing after it, and no { } anywhere else.
 \`\`\`json
@@ -191,7 +191,7 @@ ${rp ? `"report" is my message to the client about the last week: 5 to 8 short l
 === LAST CHECK, do it silently before you answer, and correct what fails ===
 - Did every line of the form, every client quote and my direction get used, and does nothing go against them?
 ${gym ? '- Is every exercise in the list, spelled the same, painless and possible with this client\'s equipment?\n' : ''}- ${gym ? 'Count for every gym day: are the exercises and the total sets the same as in "HOW MUCH IN ONE DAY"? Would you do this day yourself with full effort to the last set?' : `Does every day fit into ${f.min} minutes?`}
-- Are all ${gym ? 'kg from "WEIGHTS FOR THIS WEEK" and all ' : ''}km and pace from section 4?
+${gym ? '- On a day with two back exercises: one pulldown or pull-up AND one row? With two leg exercises: one knee side AND one hip side?\n' : ''}- Are all ${gym ? 'kg from "WEIGHTS FOR THIS WEEK", the same in the table and in the "note" of the JSON, and all ' : ''}km and pace from section 4?
 - Are part 1 and the JSON the same, day by day and set by set? Is the JSON complete and valid?`;
 }
 
@@ -222,7 +222,7 @@ const okFood = (S, r) => S.foods.some(x => r.test(x.n));
 const mostText = S => `roti ${S.high ? 5 : 4}, paratha 3, cooked rice ${S.sugar ? 150 : S.high ? 350 : 250} g${okFood(S, /^paneer/i) ? ', paneer 200 g' : ''}${okFood(S, /^soya chunks/i) ? ', dry soya chunks 60 g' : ''}${okFood(S, /^anda \(/i) ? ', whole eggs 4' : ''}${okFood(S, /^egg white/i) ? ', egg whites 6 (and 8 in the whole day)' : ''}${okFood(S, /^whey/i) ? ', whey 2 scoops' : ''}`;
 /* B = buildDiet(): { S, v }. x = { X, L, cur = the training plan } */
 export function dietPrompt(c, B, x) {
-  const P = c.pt, { S, v } = B, L = x.L || [], tg = S.tg, f = S.f, M = F.mealFrame(S), low = Math.round(tg.p * .95), wheyNo = !okFood(S, /^whey/i), days = x.cur ? x.cur.days.map((d, k) => `${TDOW[k]} ${d.rest || !d.items.length ? 'rest' : d.name || 'workout'}`).join(', ') : '';
+  const P = c.pt, { S, v } = B, L = x.L || [], tg = S.tg, f = S.f, { meals: M, day } = F.mealFrame(S, v), low = Math.round(tg.p * .95), wheyNo = !okFood(S, /^whey/i), days = x.cur ? x.cur.days.map((d, k) => `${TDOW[k]} ${d.rest || !d.items.length ? 'rest' : d.name || 'workout'}`).join(', ') : '';
   const foods = [...K.FGROUPS].sort((p, r) => (r === 'Gym') - (p === 'Gym')).map(g => { const A = S.foods.filter(y => y.g === g); return A.length ? `${g}${g === 'Gym' ? ' (my first choice)' : ''}: ${A.map(y => `${y.n} [${y.u}] ${y.m.map(k1).join('/')}`).join(' | ')}` : ''; }).filter(Boolean).join('\n');
   return `DIET PLAN for ${first(S.a)}
 
@@ -245,7 +245,7 @@ ${dietNow(S, x.X, L)}
 === 4. THE NUMBERS (fixed) ===
 Whole day: ${tg.kcal} kcal, protein ${tg.p} g, carbs ${tg.c} g, fat ${tg.f} g. The first option of all meals together must land within 3% of the calories, with ${low} to ${Math.round(tg.p * (S.lim.kidney ? 1.03 : 1.1))} g protein and at most ${Math.round(tg.f * 1.15)} g fat.
 ${M.length} meals, the same plan every day:
-${M.map((m, i) => `- Meal ${i + 1}: ${m.name}, ${m.time}, about ${m.kcal} kcal and ${m.p} g protein${m.gym === 'before' ? '. Before the workout: easy to digest, carbs, little fat' : m.gym === 'after' ? '. After the workout: good protein and carbs, the client must not skip it' : ''}${m.tea ? '. One cup of tea without sugar belongs to it' : ''}`).join('\n')}
+${M.map((m, i) => `- Meal ${i + 1}: ${m.name}, ${m.time}, about ${m.kcal} kcal and ${m.p} g protein, never under ${m.low} g${m.gym === 'before' ? '. Before the workout: easy to digest, carbs, little fat' : m.gym === 'after' ? '. After the workout: good protein and carbs, the client must not skip it' : ''}${m.tea ? '. One cup of tea without sugar belongs to it' : ''}`).join('\n')}
 Why, from my app:
 ${lines(F.whyDiet(S))}
 What my app wants me to look at:
@@ -256,16 +256,22 @@ ${dietSafety(S)}
 
 === 6. HOW TO BUILD IT ===
 - Start from what the client eats on a normal day and likes, and make that better. The family kitchen, the region and the budget must be visible in the plan.
-- Breakfast, lunch and dinner get 3 options, small meals 2. Each option has another main protein food, and all options of a meal are equal: within 8% of the calories and 6 g of the protein of option 1. So the client can swap freely and the day stays right.
+- Breakfast, lunch and dinner get 3 options, small meals 2. Each option has another main protein food, and all options of a meal are equal: about the same calories, and the protein never under the number in section 4. So the client can swap freely and the day stays right.
 - Whole day: at least one fruit, vegetables or salad with lunch and dinner, green leaves often. Not the same main food in two meals of option 1.
 - Dal, sabzi and curry always come with roti, rice or another base in the same option. Nobody eats them alone.
 - Real amounts: whole roti, eggs and fruits, half steps for katori, 50 g steps for cooked rice, milk and curd, 10 g steps for all else in grams. The most in one meal: ${mostText(S)}.
 - Tea at most 2 cups a day, without sugar.${wheyNo ? ' No whey protein for this client.' : ''} Nothing fried, no sweets, sugar, maida, biscuits, namkeen or cold drinks.
 ${S.vegDays.length ? `- On ${S.vegDays.map(k => TDOW[k]).join(', ')} the client eats no meat and no egg: every meal needs one option without both, and its option note says so.\n` : ''}${S.fast ? '- The client keeps fasts: say in the client note what to eat on such a day, and tell me to ask the dates.\n' : ''}${S.cookNo ? '- Only things that need no kitchen: what a mess, tiffin or shop has, plus milk, curd, fruit, chana, peanuts, boiled eggs if allowed.\n' : ''}- Foods only from section 7, names letter by letter, with the unit in [brackets]. One exception: a healthy food the client names and that is missing there. Then add "kcal", "protein", "carbs" and "fat" for that amount, and tell me.
-- CALCULATE, never guess: amount × the numbers in section 7 (for g and ml: amount ÷ 100 × numbers). Add up every option, then the day. Too high or too low: change the amounts and add up again until it fits.
-
-Dishes that already fit the numbers, added up correctly for this client. Use them, mix them or change them; when you change something, calculate again:
-${M.map((m, i) => `Meal ${i + 1}, ${m.name}:\n${m.ideas.length ? m.ideas.map(d => `  ${d.items.map(qty).join(' + ')} = ${mac(d)}`).join('\n') : '  no ready idea, build it from section 7'}`).join('\n')}
+- The numbers: my app has added up every dish below, and each of them has the calories and protein of its meal. So take the options from there, and the day is right by itself. Your work is to choose what suits this client best, to explain it, to say how it is made, and to see what my app cannot see.
+- A dish of your own, or another amount, only when the client's words, my direction or health ask for it. Then calculate it (amount × the numbers in section 7, for g and ml: amount ÷ 100 × numbers): it needs the calories of its meal and never less protein than section 4 says. A loved dish with little protein gets egg white, curd, soya or another strong food from section 7 next to it, and less roti or rice.
+- Every total you write is a real sum of the rows above it, never the number you were aiming for. When it misses, change the food, not the total.
+${day ? `
+OPTION 1 OF EVERY MEAL, one whole day that adds up right. Keep it as it is. Exchange a dish only for another one from the list of the same meal, and only for a reason you can tell me:
+${day.picks.map((d, i) => `  ${M[i].name}: ${d.items.map(qty).join(' + ')} = ${mac(d)}${S.vegDays.length && d.veg ? ' (no egg, no meat)' : ''}`).join('\n')}
+  Whole day = ${mac(day)}
+` : ''}
+DISHES FOR THE OTHER OPTIONS, all added up for this client${S.vegDays.length ? '. "no egg, no meat" = good for ' + S.vegDays.map(k => TDOW[k]).join(', ') : ''}:
+${M.map((m, i) => `Meal ${i + 1}, ${m.name}:\n${m.ideas.length ? m.ideas.filter(d => !day || !day.picks.includes(d)).map(d => `  ${d.items.map(qty).join(' + ')} = ${mac(d)}${S.vegDays.length && d.veg ? ' (no egg, no meat)' : ''}`).join('\n') : '  no ready idea, build it from section 7'}`).join('\n')}
 
 === 7. FOOD LIST ===
 name [unit] kcal/protein/carbs/fat. For g and ml the numbers are for 100, for all other units for 1. Cooked dishes already contain normal cooking oil. Allergies, dislikes, budget and illness are already taken out as far as my app understood them; read the client's words again yourself.
@@ -276,11 +282,11 @@ Two parts in one message. Write in ${HINGLISH}. Food names stay as in the list.
 
 PART 1, for me to read here in the chat. I must understand the whole diet without opening my app. Use these headings:
 **1. Client ko kaise samjha** : 4 to 6 points: goal, normal food, likes, what is forbidden, illness, what I asked for, and what each of them changed in this diet.
-**2. Din ek nazar me** : table with Meal, Time, Option 1 in short, kcal, Protein. Last row: the day total next to the target (calories, protein, carbs, fat).
+**2. Din ek nazar me** : table with Meal, Time, Option 1 in short, kcal, Protein, copied from the total rows of heading 3. Last row: the sum of this table next to the target (calories, protein, carbs, fat).
 **3. Meal by meal** : for every meal its name, time and why it is there. Then every option as a table with Khana, Kitna, kcal, Protein, and a total row. Under it one line on how to make it, or what to do when it is not available. For grams also say the kitchen measure, like 100 g cooked rice = about 1 katori.
 **4. Roz ka dhyan** : water, salt, tea, eating out, and what to do after a missed meal.
 **5. Client ke liye note** : the same text as "note" in the JSON.
-**6. Ye aap dekho** : what I must ask or check before sending (doctor, medicine, allergy, an unclear answer), and where you changed something. At most 6 points, the most important first, each one a clear question or action. If there is nothing, say so.
+**6. Ye aap dekho** : what I must ask or check before sending (doctor, medicine, allergy, an unclear answer), and where you changed something. Only what is special for this client: nothing the form already answers, nothing general, nothing you can check yourself. Often 1 to 3 points are enough, never more than 5, the most important first, each one a clear question or action. If there is nothing, say so.
 
 PART 2, for my app: the heading **App ke liye code**, then ONE code block with this JSON, exactly the same diet as in part 1. Nothing after it, and no { } anywhere else.
 \`\`\`json
@@ -300,7 +306,7 @@ All ${M.length} meals with these names and times (24 hours, HH:MM) and all their
 
 === LAST CHECK, do it silently before you answer, and correct what fails ===
 - Is there anything the client must not eat, does not like or cannot get, also hidden in a dish? Is my direction followed to the letter?
-- Add up option 1 of all meals again: ${Math.round(tg.kcal * .97)} to ${Math.round(tg.kcal * 1.03)} kcal and ${low} g protein or more? Is every other option as big as option 1 of its meal?
+- Is every option from the ready dishes, or calculated and not under the protein of its meal? Option 1 of all meals together: ${Math.round(tg.kcal * .97)} to ${Math.round(tg.kcal * 1.03)} kcal and ${low} g protein or more?
 - Does every food name and unit stand in section 7 like this? Does every dal or sabzi have its roti or rice?
 - Are there ${M.length} meals, a fruit, and vegetables or salad?
 - Are part 1 and the JSON the same, food by food and gram by gram? Is the JSON complete and valid?`;

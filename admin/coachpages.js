@@ -1,14 +1,14 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29968335';
-import * as S from './data.js?v=29968335';
-import { $, ic, R, go, swap, mark, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29968335';
-import { tr } from './lang.js?v=29968335';
-import * as T from './plan.js?v=29968335';
-import * as F from './diet.js?v=29968335';
-import * as AI from './ai.js?v=29968335';
-import { dirPage, steps, flow, buildTrain, buildDiet, planDue, curFaults, madeBox, capBox, forgetDir } from './dirpage.js?v=29968335';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29968335';
+import * as K from './coach.js?v=29968369';
+import * as S from './data.js?v=29968369';
+import { $, ic, R, go, swap, mark, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29968369';
+import { tr } from './lang.js?v=29968369';
+import * as T from './plan.js?v=29968369';
+import * as F from './diet.js?v=29968369';
+import * as AI from './ai.js?v=29968369';
+import { dirPage, steps, flow, buildTrain, buildDiet, planDue, curFaults, madeBox, capBox, forgetDir } from './dirpage.js?v=29968369';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29968369';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });
@@ -61,7 +61,7 @@ function aiPage(c, here) {
     let got = null, fix = []; const url = c.note.aiChatUrl || '';
     page(`${head(t)}${flow()}<p class="lead">${dietK ? tr('Form, aapki direction aur app ka poora hisaab AI ko jayega. Wo diet bana kar dega.') : week ? `${tr('{0} AI ko jayenge. Wo {1}agle hafte ka plan dega.', last ? tr('Is hafte ke workouts aur check-in') : tr('Ab tak ke workouts'), last ? tr('client ke liye report aur ') : '')}` : tr('Client ki poori jaankari AI ko jayegi. Wo pehle hafte ka plan dega.')}</p>
       <h2 class="stp"><i>1</i>${tr('AI ko bhejo')}</h2><div class="cardx"><button class="btn wide" type="button" data-a="cp">${ic('copy')}${tr('Message copy karo')}</button>${url ? `<a class="btn alt wide" href="${esc(url)}" target="_blank" rel="noopener">${ic('chat')}${tr('AI chat kholo')}</a>` : ''}<p class="hint">${dietK ? tr('Jawab me pehle poori diet padhne ke liye likhi hogi, har meal ke saath. Uske neeche app wala code.') : tr('Jawab me pehle poora plan padhne ke liye likha hoga, din by din. Uske neeche app wala code.')}</p><div class="lks"><button class="lk" type="button" data-a="see">${tr('Kya jayega, dekho')}</button><button class="lk" type="button" data-a="url">${url ? tr('Chat ka link badlo') : tr('Is client ki AI chat ka link rakho')}</button></div></div>
-      <h2 class="stp"><i>2</i>${tr('AI ka jawab yahan daalo')}</h2><div class="cardx"><button class="btn alt wide" type="button" data-a="ps" id="aiP">${ic('form')}${tr('Paste karo')}</button><textarea class="in" id="aiT" rows="5" placeholder="${tr('Ya yahan daba kar paste karo. Poora jawab ya sirf code, dono chalega.')}" aria-label="${tr('AI ka jawab')}"></textarea><div id="aiR" aria-live="polite"></div></div>`,
+      <h2 class="stp"><i>2</i>${tr('AI ka jawab yahan daalo')}</h2><div class="cardx"><p class="hint">${tr('AI chat me jawab ke neeche chhota copy button hota hai. Wahi dabao, text haath se mat chuno.')}</p><button class="btn alt wide" type="button" data-a="ps" id="aiP">${ic('form')}${tr('Paste karo')}</button><textarea class="in" id="aiT" rows="5" placeholder="${tr('Ya yahan daba kar paste karo. Poora jawab ya sirf code, dono chalega.')}" aria-label="${tr('AI ka jawab')}"></textarea><div id="aiR" aria-live="polite"></div></div>`,
       { cp: async (i, b) => { const ok = await K.copyText(text); toast(ok ? tr('Copy ho gaya. Ab AI chat me paste karo.') : tr('Copy nahi hua. "Kya jayega" khol kar text chuno.'), !ok); if (ok) { b.classList.add('okd'); b.innerHTML = `${ic('ok', 3)}${tr('Copy ho gaya')}`; } },
         see: () => sheet(`<h2>${tr('AI ko ye jayega')}</h2><textarea class="in mono" readonly rows="16" aria-label="Message">${esc(text)}</textarea>`), url: () => urlSheet(c),
         ps: async () => { try { const v = await navigator.clipboard.readText(); if (!v) throw 0; $('aiT').value = v; read(); } catch (x) { $('aiT').focus(); toast(tr('Box ko daba kar rakho, phir Paste chuno.')); } }, use: use,
@@ -71,7 +71,7 @@ function aiPage(c, here) {
         /* the same check as on the plan's own page, before anything is taken over */
         fix = [...new Set([...(r.miss.length ? [`${dietK ? tr('khane ki calories nahi mili') : tr('exercise list me nahi mili')}: ${r.miss.join(', ')}`] : []), ...(dietK ? [...F.checkDiet(r.v, B.S), ...K.dpCheck(r.v)] : [...T.checkPlan(r.v, B.f).filter(x => !r.miss.some(m => x.includes(`"${m}"`))), ...K.tpCheck(r.v)])])];
         o.innerHTML = `<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${dietK ? `${n} meals, ${Math.round(K.dayTot(r.v).kcal)} kcal` : `${tr('{0} workout din, {1} exercises', n, r.v.days.reduce((a, d) => a + d.items.length, 0))}`}${r.report && last ? tr(' aur report') : ''}</b>${fix.length ? '' : `<small>${tr('App ki jaanch: sab theek hai')}</small>`}</span></div>${fix.length ? `<div class="alarm am"><i>${ic('warn')}</i><span><b>${tr('Jaanch me ye mila')}</b>${fix.slice(0, 8).map(esc).join('<br>')}${fix.length > 8 ? `<br>${tr('aur {0} baatein', fix.length - 8)}` : ''}</span></div><button class="btn wide" type="button" data-a="fix">${ic('copy')}${tr('AI se theek karwao')}</button>` : ''}<button class="btn wide${fix.length ? ' alt' : ''}" type="button" data-a="use">${tr('{0} khol kar dekho', dietK ? 'Diet' : 'Plan')}</button>`; }
-      catch (x) { o.innerHTML = '<p class="err">' + tr('Isme plan nahi mila. AI ka poora jawab copy karo, ya usse kaho: "sirf JSON do".') + '</p>'; } }
+      catch (x) { o.innerHTML = '<p class="err">' + tr('Isme plan nahi mila. AI ke jawab ke neeche wala copy button dabao aur dobara paste karo. Phir bhi na mile to AI se kaho: "sirf JSON do".') + '</p>'; } }
     async function use() { if (!got) return; const dirty = dietK ? dpEdited(c, X) : tpEdited(c, cur); if (dirty && !await sure(tr('Abhi wala draft badalna hai?'), tr('Jo draft aap bana rahe the wo hat jayega, AI wala aa jayega.'), tr('Haan, badlo'))) return;
       if (dietK) dpSet(c, got.v, X.cur ? X.cur.ver : 0, X.cur); else { tpSet(c, got.v, cur); if (got.report && last) { const RP = await S.reports(c).catch(() => new Map()); if (!RP.has(last.id)) ls.set(rpKey(c, last.id), got.report); } }
       toast(got.report && last && !dietK ? tr('Plan aur report dono taiyaar. Dekh kar bhejo.') : tr('Taiyaar. Dekh kar bhejo.')); /* from the last step: on to checking it. Opened from the plan's own page: back to it, not a second one on top */ if (R.fl) swap(at(c, dietK ? 'diet' : 'train', { fl: 1, wk: R.wk }), 1); else if (R.up) leave(); else swap(at(c, dietK ? 'diet' : 'train', { ai: 1 }), 1); }
