@@ -1,12 +1,12 @@
 /* Arc Admin (v200, written from scratch 22 Dec 2026). Three tabs: Aaj (what has to be done), Clients, Paise. Everything else is in Settings.
    A client has one page: on top what to do now, below it one row per job, and each job is its own page.
    data.js = Firebase, coach.js = coaching logic, ui.js = routes, sheets, motion. The pages are here and in coachpages.js. */
-import * as K from './coach.js?v=29967882';
-import * as S from './data.js?v=29967882';
-import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29967882';
-import { coachPages, welSheet, forget } from './coachpages.js?v=29967882';
-import { stepOf } from './dirpage.js?v=29967882';
-import { tr, lazy, LANG, setLang } from './lang.js?v=29967882';
+import * as K from './coach.js?v=29968275';
+import * as S from './data.js?v=29968275';
+import { $, ic, R, start, go, tab, back, leave, sheet, sure, menu, toast, busy, enter, arc, party, sheetOpen, swap, moved } from './ui.js?v=29968275';
+import { coachPages, welSheet, forget } from './coachpages.js?v=29968275';
+import { stepOf } from './dirpage.js?v=29968275';
+import { tr, lazy, LANG, setLang } from './lang.js?v=29968275';
 const { D, nameOf, ownName, group, left, isPT, hasReq, fmtPh, why, ls } = S, { esc, dt, dts, dtt, DAY, now, ymdA } = K;
 const view = $('view');
 export const APP = S.APP;
@@ -137,6 +137,7 @@ function vClient(here, dir) {
     <section class="who">${face(c, true)}<h1>${esc(nameOf(c))}${pt ? '<em class="tag">PT</em>' : ''}</h1>${ownLine(c)}<p>${line}</p>
       <div class="acts">${c.phone ? `<a class="ab wa" href="${waLink(c)}" target="_blank" rel="noopener">${ic('wa')}<span>WhatsApp</span></a><a class="ab" href="tel:${esc(c.phone)}">${ic('call')}<span>Call</span></a>` : `<button class="ab" type="button" data-a="who">${ic('call')}<span>${tr('Number daalo')}</span></button>`}
         <button class="ab main" type="button" data-a="plan">${ic(g === 'pending' ? 'ok' : 'cal')}<span>${g === 'pending' ? tr('Approve') : g === 'active' ? (c.unlimited ? tr('Plan badlo') : tr('Plan badhao')) : tr('Plan do')}</span></button></div></section>
+    <div class="box" style="margin-top:4px">${row('user', 'Details', [c.phone ? fmtPh(c.phone) : '', c.age ? tr('{0} saal', c.age) : '', c.gender].filter(Boolean).map(esc).join(' · ') || esc(c.email || ''), 'info')}</div>
     ${J.length ? `<h2 class="sh">${tr('Abhi karna hai')}</h2><div class="jobs">${J.map((j, i) => jobCard(j, i, false)).join('')}</div>` : ''}
     ${pt ? `<h2 class="sh">Coaching</h2><div class="box">
       ${row('cal', tr('Hafte ka check-in'), !a ? tr('Form ke baad shuru hoga') : !q ? '…' : last ? `Last: Sunday ${K.dayId(last.id)}${q.rp.has(last.id) ? tr(' · report bheji') : ''}` : tr('Abhi koi check-in nahi'), 'week', { cls: 'gold' })}
@@ -145,7 +146,7 @@ function vClient(here, dir) {
       ${row('food', 'Diet plan', !q ? (a ? '…' : tr('Form ke baad banao')) : q.dp ? `${q.dp.tg.kcal} kcal · ${q.dp.meals.length} meals` : c.note.skipDiet ? tr('Zaroorat nahi') : tr('Abhi nahi bheji'), 'diet', { cls: 'gold' })}</div>` : ''}
     ${g !== 'pending' || a ? `<h2 class="sh">${tr('Dekho')}</h2><div class="box">${g !== 'pending' ? row('clock', 'Workouts', q ? (q.days.length ? `${tr('Is hafte {0} din', q.days.length)}` : tr('Is hafte abhi koi nahi')) : tr('Kab, kya, kitna kiya'), 'wk') : ''}${a ? row('body', tr('Weight aur body'), `${tr('{0} kg se shuru · target {1} kg', K.k1(a.weightKg), K.k1(a.targetKg))}`, 'body') + row('form', tr('Uske form'), c.pt.submittedAt ? tr('Assessment aur diet form') : '', 'form') : ''}</div>` : ''}
     <h2 class="sh">Account</h2><div class="box">${row('money', tr('Paise'), paid.length ? `${tr('{0} ab tak · last {1}', rs(tot), dts(new Date(paid[0].date + 'T00:00:00').getTime()))}` : tr('Abhi koi payment nahi likha'), 'pay')}
-      ${g !== 'pending' && g !== 'band' && !pt ? row('star', tr('Personal Training chalu karo'), tr('Form, plan, diet aur check-in khulenge'), 'pton', { cls: 'gold', plain: true }) : ''}${row('user', 'Details', [c.phone ? fmtPh(c.phone) : '', c.age ? tr('{0} saal', c.age) : '', c.gender].filter(Boolean).map(esc).join(' · ') || esc(c.email || ''), 'info')}</div>`,
+      ${g !== 'pending' && g !== 'band' && !pt ? row('star', tr('Personal Training chalu karo'), tr('Form, plan, diet aur check-in khulenge'), 'pton', { cls: 'gold', plain: true }) : ''}</div>`,
     { job: i => doJob(J[+i]), plan: () => planSheet(c), who: () => whoSheet(c), week: () => a ? go({ p: 'client', id: c.id, s: 'week' }) : needForm(c), dir: () => sub('dir'), train: () => sub('train'), diet: () => sub('diet'), wk: () => sub('wk'), body: () => sub('body'), form: () => sub('form'), pay: () => sub('pay'), info: () => sub('info'), pton: (i, b) => busy(b, () => ptOn(c)), more: () => clientMenu(c) });
   if (pt && a && g === 'active' && !q) S.quick(c).then(() => { if (here() && !sheetOpen()) draw(null); }).catch(x => { if (here()) toast(why(x), true); });
 }
