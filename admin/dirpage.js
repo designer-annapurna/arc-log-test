@@ -1,14 +1,14 @@
 /* Arc Admin: one way from the client's form to the sent plan, and the plans the app makes by itself.
    dirPage: 1 the client's form, read by the app, 2 the direction for training, 3 for the diet (everything starts on Auto), 4 both plans on one page: check, then send. The step is remembered per client.
    buildTrain / buildDiet: drafts from the forms, the direction and the check-ins. madeBox: why the plan is like this and what to look at. */
-import * as K from './coach.js?v=29968312';
-import * as S from './data.js?v=29968312';
-import * as T from './plan.js?v=29968312';
-import * as F from './diet.js?v=29968312';
-import { $, ic, R, go, swap, mark, back, leave, rewind, sheet, toast, busy } from './ui.js?v=29968312';
-import { tr } from './lang.js?v=29968312';
-import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29968312';
-import { withData, noForm, putDrafts, waiting, sendAll, autoTrain, autoDiet, dietNews, ways, dietForm, asmtForm } from './coachpages.js?v=29968312';
+import * as K from './coach.js?v=29968335';
+import * as S from './data.js?v=29968335';
+import * as T from './plan.js?v=29968335';
+import * as F from './diet.js?v=29968335';
+import { $, ic, R, go, swap, mark, back, leave, rewind, sheet, toast, busy } from './ui.js?v=29968335';
+import { tr } from './lang.js?v=29968335';
+import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29968335';
+import { withData, noForm, putDrafts, waiting, sendAll, autoTrain, autoDiet, dietNews, ways, dietForm, asmtForm } from './coachpages.js?v=29968335';
 const { ls, why } = S, { esc, k1, PTL, DAY } = K, JP = o => JSON.parse(JSON.stringify(o)), ymdMs = s => new Date(s + 'T00:00:00').getTime();
 
 /* ---------- drafts ---------- */
@@ -39,7 +39,7 @@ export function capBox(C) {
   const next = x => !x.on ? tr('Is plan me nahi hai') : !x.kg ? x.up ? tr('Ab: 2 reps zyada') : tr('Ab: reps badhao') : x.gap ? tr('Ab: {0} kg, {1} din baad kar raha hai', k1(x.kg), x.gap) : x.stuck ? tr('Ab: {0} kg, ruka hua hai', k1(x.kg)) : x.up ? tr('Ab: {0} kg, pichhla poora hua', k1(x.kg)) : x.down ? tr('Ab: {0} kg, reps poore nahi hue', k1(x.kg)) : tr('Ab: {0} kg, ek rep zyada', k1(x.kg)), lift = x => li(x.name, kg(x), next(x));
   const run = !R ? '' : `<h4>Running</h4>${R.known ? li(tr('Ek din me sabse zyada'), `${R.longest} km`, tr('Ab zyada se zyada {0} km', R.most)) + li(tr('Hafte me'), `${R.week} km`) + li(tr('Aam pace'), R.pace ? `${R.pace}/km` : '—', R.pace ? '' : tr('Client ne time nahi likha')) + (R.race ? li(tr('{0} ka andaza', K.kmT(R.race.km)), K.clock(R.race.est)) : '') : `<p class="hint">${tr('Pichhle 4 hafte me koi run nahi likha. Level ke hisaab se maximum {0} km, {1}/km se tez nahi.', R.most, R.top)}</p>`}`;
   const gym = !L ? '' : `<h4>Exercises</h4>${L.length ? L.slice(0, 6).map(lift).join('') + (L.length > 6 ? `<details class="why"><summary><span>${tr('Baaki {0} exercises', L.length - 6)}</span></summary>${L.slice(6).map(lift).join('')}</details>` : '') : `<p class="hint">${tr('Pichhle 6 hafte me kisi exercise ka weight nahi likha. Client khud halke weight se shuru karega.')}</p>`}`;
-  return `<div class="cardx cap"><h3>${tr('Client ki capacity')}</h3><p class="hint">${tr('Pichhle workouts se. Plan inhi numbers se banta hai.')}</p>${C.did ? li(tr('Pichhle 7 din'), tr('{0} me se {1} din', C.did.want, C.did.days)) : ''}${run}${gym}</div>`;
+  return `<div class="cardx cap"><h3>${tr('Client ki capacity')}</h3><p class="hint">${tr('Pichhle workouts se. Plan inhi numbers se banta hai.')}</p>${C.did ? li(tr('Pichhle 7 din'), tr('{0} me se {1} din', C.did.want, C.did.days)) : ''}${C.day && C.day.known ? li(tr('Ek gym din me poora karta hai'), tr('{0} exercises, {1} sets', C.day.did.ex, C.day.did.sets), `${tr('Ab: {0} sets tak', C.day.now)}${C.day.per ? `, ${tr('ek set me {0} min', C.day.per)}` : ''}`) : ''}${run}${gym}</div>`;
 }
 
 /* ---------- the steps ---------- */

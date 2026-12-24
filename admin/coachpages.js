@@ -1,13 +1,14 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29968312';
-import * as S from './data.js?v=29968312';
-import { $, ic, R, go, swap, mark, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29968312';
-import { tr } from './lang.js?v=29968312';
-import * as T from './plan.js?v=29968312';
-import * as F from './diet.js?v=29968312';
-import { dirPage, steps, flow, buildTrain, buildDiet, planDue, curFaults, madeBox, capBox, forgetDir } from './dirpage.js?v=29968312';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29968312';
+import * as K from './coach.js?v=29968335';
+import * as S from './data.js?v=29968335';
+import { $, ic, R, go, swap, mark, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29968335';
+import { tr } from './lang.js?v=29968335';
+import * as T from './plan.js?v=29968335';
+import * as F from './diet.js?v=29968335';
+import * as AI from './ai.js?v=29968335';
+import { dirPage, steps, flow, buildTrain, buildDiet, planDue, curFaults, madeBox, capBox, forgetDir } from './dirpage.js?v=29968335';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29968335';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });
@@ -50,18 +51,26 @@ function showWeek(c, W, L, RP, cur, X) {
 /* ================= AI: copy, paste, done ================= */
 function aiPage(c, here) {
   const P = c.pt, dietK = R.k === 'diet', t = dietK ? tr('AI se diet banao') : tr('AI se plan banao'); if (!(P && P.a)) return noForm(c, t);
-  withData(c, t, here, () => Promise.all([S.library(), dietK ? S.diet(c) : null, ...(dietK ? [null, S.checkins(c)] : [S.workouts(c), S.checkins(c), S.plan(c), S.measures(c).catch(() => [])])]), ([, X, W, L, cur, M]) => {
-    const week = !dietK && (cur || (W && W.ws.length) || (L && L.length)), spec = dietK ? buildDiet(c, X, L).S : buildTrain(c, { W, L, cur }).f, text = dietK ? K.dpPrompt(c, P, X, (dpDraft(c, X) && dpDraft(c, X).v.tg) || spec.tg, spec.foods) : week ? K.weekPrompt(c, P, W, L, cur, M, { frame: T.frameText(spec), pool: spec.pool }) : K.firstPrompt(c, P, { frame: T.frameText(spec), pool: spec.pool }), last = !dietK && L.length ? L[L.length - 1] : null;
-    let got = null; const url = c.note.aiChatUrl || '';
-    page(`${head(t)}${flow()}<p class="lead">${dietK ? tr('Form aur targets AI ko jayenge, wo diet bana kar dega.') : week ? `${tr('{0} AI ko jayenge. Wo {1}agle hafte ka plan dega.', last ? tr('Is hafte ke workouts aur check-in') : tr('Ab tak ke workouts'), last ? tr('client ke liye report aur ') : '')}` : tr('Client ki poori jaankari AI ko jayegi. Wo pehle hafte ka plan dega.')}</p>
-      <h2 class="stp"><i>1</i>${tr('AI ko bhejo')}</h2><div class="cardx"><button class="btn wide" type="button" data-a="cp">${ic('copy')}${tr('Message copy karo')}</button>${url ? `<a class="btn alt wide" href="${esc(url)}" target="_blank" rel="noopener">${ic('chat')}${tr('AI chat kholo')}</a>` : ''}<div class="lks"><button class="lk" type="button" data-a="see">${tr('Kya jayega, dekho')}</button><button class="lk" type="button" data-a="url">${url ? tr('Chat ka link badlo') : tr('Is client ki AI chat ka link rakho')}</button></div></div>
-      <h2 class="stp"><i>2</i>${tr('AI ka jawab yahan daalo')}</h2><div class="cardx"><button class="btn alt wide" type="button" data-a="ps" id="aiP">${ic('form')}${tr('Paste karo')}</button><textarea class="in" id="aiT" rows="5" placeholder="${tr('Ya yahan daba kar paste karo. Poora jawab ek saath.')}" aria-label="${tr('AI ka jawab')}"></textarea><div id="aiR" aria-live="polite"></div></div>`,
+  /* what makes the message better but is not needed for it must not stop the page */
+  withData(c, t, here, () => Promise.all([S.library(), dietK ? S.diet(c) : S.diet(c).catch(() => null), dietK ? null : S.workouts(c), S.checkins(c), dietK ? S.plan(c).catch(() => null) : S.plan(c), dietK ? null : S.measures(c).catch(() => []), dietK ? null : S.reports(c).catch(() => null)]), ([, X, W, L, cur, M, RP]) => {
+    const none = (h, p) => page(`${head(t)}${flow()}${empty(dietK ? 'food' : 'lift', h, p)}`, {}), last = !dietK && L.length ? L[L.length - 1] : null, week = !dietK && !!(cur || W.ws.length || L.length);
+    /* targets the coach typed himself in the open draft count; else the app's own, which follow the check-ins */
+    const own = dietK && dpEdited(c, X) ? dpDraft(c, X).v.tg : null, tg = own && +own.kcal > 0 && +own.p > 0 && +own.f > 0 ? { ...K.dpTargets(K.nowOf(P.a, L), X.form && X.form.f, T.dirOf(c)), kcal: +own.kcal, p: +own.p, c: +own.c || 0, f: +own.f } : undefined;
+    const B = dietK ? buildDiet(c, X, L, { tg }) : buildTrain(c, { W, L, cur }); if (dietK ? !B.S.base : !B.f.n) return none(dietK ? tr('Form me weight, height ya age nahi hai.') : tr('Client agle hafte free nahi hai'), dietK ? tr('Client se form poora karwao, phir diet banegi.') : tr('Check-in me 0 din likhe hain. Client se poochho.'));
+    const text = dietK ? AI.dietPrompt(c, B, { X, L, cur }) : AI.trainPrompt(c, B, { W, L, cur, M, RP, X }, week);
+    let got = null, fix = []; const url = c.note.aiChatUrl || '';
+    page(`${head(t)}${flow()}<p class="lead">${dietK ? tr('Form, aapki direction aur app ka poora hisaab AI ko jayega. Wo diet bana kar dega.') : week ? `${tr('{0} AI ko jayenge. Wo {1}agle hafte ka plan dega.', last ? tr('Is hafte ke workouts aur check-in') : tr('Ab tak ke workouts'), last ? tr('client ke liye report aur ') : '')}` : tr('Client ki poori jaankari AI ko jayegi. Wo pehle hafte ka plan dega.')}</p>
+      <h2 class="stp"><i>1</i>${tr('AI ko bhejo')}</h2><div class="cardx"><button class="btn wide" type="button" data-a="cp">${ic('copy')}${tr('Message copy karo')}</button>${url ? `<a class="btn alt wide" href="${esc(url)}" target="_blank" rel="noopener">${ic('chat')}${tr('AI chat kholo')}</a>` : ''}<p class="hint">${dietK ? tr('Jawab me pehle poori diet padhne ke liye likhi hogi, har meal ke saath. Uske neeche app wala code.') : tr('Jawab me pehle poora plan padhne ke liye likha hoga, din by din. Uske neeche app wala code.')}</p><div class="lks"><button class="lk" type="button" data-a="see">${tr('Kya jayega, dekho')}</button><button class="lk" type="button" data-a="url">${url ? tr('Chat ka link badlo') : tr('Is client ki AI chat ka link rakho')}</button></div></div>
+      <h2 class="stp"><i>2</i>${tr('AI ka jawab yahan daalo')}</h2><div class="cardx"><button class="btn alt wide" type="button" data-a="ps" id="aiP">${ic('form')}${tr('Paste karo')}</button><textarea class="in" id="aiT" rows="5" placeholder="${tr('Ya yahan daba kar paste karo. Poora jawab ya sirf code, dono chalega.')}" aria-label="${tr('AI ka jawab')}"></textarea><div id="aiR" aria-live="polite"></div></div>`,
       { cp: async (i, b) => { const ok = await K.copyText(text); toast(ok ? tr('Copy ho gaya. Ab AI chat me paste karo.') : tr('Copy nahi hua. "Kya jayega" khol kar text chuno.'), !ok); if (ok) { b.classList.add('okd'); b.innerHTML = `${ic('ok', 3)}${tr('Copy ho gaya')}`; } },
         see: () => sheet(`<h2>${tr('AI ko ye jayega')}</h2><textarea class="in mono" readonly rows="16" aria-label="Message">${esc(text)}</textarea>`), url: () => urlSheet(c),
-        ps: async () => { try { const v = await navigator.clipboard.readText(); if (!v) throw 0; $('aiT').value = v; read(); } catch (x) { $('aiT').focus(); toast(tr('Box ko daba kar rakho, phir Paste chuno.')); } }, use: use }, e => { if (e.target.id === 'aiT') read(); });
-    function read() { const v = $('aiT').value.trim(), o = $('aiR'); got = null; if (!v) { o.innerHTML = ''; return; }
+        ps: async () => { try { const v = await navigator.clipboard.readText(); if (!v) throw 0; $('aiT').value = v; read(); } catch (x) { $('aiT').focus(); toast(tr('Box ko daba kar rakho, phir Paste chuno.')); } }, use: use,
+        fix: async () => { const ok = await K.copyText(AI.fixPrompt(dietK, fix)); toast(ok ? tr('Copy ho gaya. Usi AI chat me paste karo, phir naya jawab yahan daalo.') : tr('Copy nahi hua. Dobara dabao.'), !ok); } }, e => { if (e.target.id === 'aiT') read(); });
+    function read() { const v = $('aiT').value.trim(), o = $('aiR'); got = null; fix = []; if (!v) { o.innerHTML = ''; return; }
       try { const r = dietK ? K.dpParse(v) : K.tpParse(v), n = dietK ? r.v.meals.length : r.v.days.filter(d => !d.rest).length; if (!n) throw new Error('empty'); got = r;
-        o.innerHTML = `<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${dietK ? `${n} meals, ${Math.round(K.dayTot(r.v).kcal)} kcal` : `${tr('{0} workout din, {1} exercises', n, r.v.days.reduce((a, d) => a + d.items.length, 0))}`}${r.report && last ? tr(' aur report') : ''}</b>${r.miss.length ? `<small>${r.miss.length} ${dietK ? tr('khane ki calories nahi mili') : tr('exercise list me nahi mili')}: ${r.miss.slice(0, 3).map(esc).join(', ')}${r.miss.length > 3 ? '…' : ''}</small>` : ''}</span></div><button class="btn wide" type="button" data-a="use">${tr('{0} khol kar dekho', dietK ? 'Diet' : 'Plan')}</button>`; }
+        /* the same check as on the plan's own page, before anything is taken over */
+        fix = [...new Set([...(r.miss.length ? [`${dietK ? tr('khane ki calories nahi mili') : tr('exercise list me nahi mili')}: ${r.miss.join(', ')}`] : []), ...(dietK ? [...F.checkDiet(r.v, B.S), ...K.dpCheck(r.v)] : [...T.checkPlan(r.v, B.f).filter(x => !r.miss.some(m => x.includes(`"${m}"`))), ...K.tpCheck(r.v)])])];
+        o.innerHTML = `<div class="gotit"><i>${ic('ok', 3)}</i><span><b>${dietK ? `${n} meals, ${Math.round(K.dayTot(r.v).kcal)} kcal` : `${tr('{0} workout din, {1} exercises', n, r.v.days.reduce((a, d) => a + d.items.length, 0))}`}${r.report && last ? tr(' aur report') : ''}</b>${fix.length ? '' : `<small>${tr('App ki jaanch: sab theek hai')}</small>`}</span></div>${fix.length ? `<div class="alarm am"><i>${ic('warn')}</i><span><b>${tr('Jaanch me ye mila')}</b>${fix.slice(0, 8).map(esc).join('<br>')}${fix.length > 8 ? `<br>${tr('aur {0} baatein', fix.length - 8)}` : ''}</span></div><button class="btn wide" type="button" data-a="fix">${ic('copy')}${tr('AI se theek karwao')}</button>` : ''}<button class="btn wide${fix.length ? ' alt' : ''}" type="button" data-a="use">${tr('{0} khol kar dekho', dietK ? 'Diet' : 'Plan')}</button>`; }
       catch (x) { o.innerHTML = '<p class="err">' + tr('Isme plan nahi mila. AI ka poora jawab copy karo, ya usse kaho: "sirf JSON do".') + '</p>'; } }
     async function use() { if (!got) return; const dirty = dietK ? dpEdited(c, X) : tpEdited(c, cur); if (dirty && !await sure(tr('Abhi wala draft badalna hai?'), tr('Jo draft aap bana rahe the wo hat jayega, AI wala aa jayega.'), tr('Haan, badlo'))) return;
       if (dietK) dpSet(c, got.v, X.cur ? X.cur.ver : 0, X.cur); else { tpSet(c, got.v, cur); if (got.report && last) { const RP = await S.reports(c).catch(() => new Map()); if (!RP.has(last.id)) ls.set(rpKey(c, last.id), got.report); } }

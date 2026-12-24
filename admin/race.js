@@ -1,8 +1,8 @@
 /* Arc Admin: a race, an exam run or the client's own running target (distance, time, date) in the training plan. No page code here.
    raceOf = the target seen from the first day of a plan; fit = what he can run today, and whether the target is near enough; raceWeek = the days around the race;
    raceRun = the fast session of a normal week; askRace / whyRace = the words for the coach. Rules and sources: HANDOFF.md, section 0c. */
-import { tr } from './lang.js?v=29968312';
-import * as K from './coach.js?v=29968312';
+import { tr } from './lang.js?v=29968335';
+import * as K from './coach.js?v=29968335';
 const { DAY, k1 } = K, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ms = d => new Date(d + 'T00:00:00').getTime();
 export const RACE_DAY = { race: 'Race Day', exam: 'Exam Day', self: 'Target Day' }, isRaceDay = n => /^(Race|Exam|Target) Day$/.test(n || '');
 const SHORT = { race: 'Race', exam: 'Exam', self: 'Target' };

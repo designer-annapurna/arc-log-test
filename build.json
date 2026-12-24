@@ -1,10 +1,10 @@
 {
-  "build": 29968312,
-  "made": "24 Dec 13:22 IST",
+  "build": 29968335,
+  "made": "24 Dec 13:45 IST",
   "client": "v172",
   "clientCommit": "fefe83d",
-  "admin": "v215",
-  "adminCommit": "937d839",
+  "admin": "v216",
+  "adminCommit": "e8e8744",
   "database": "arc-log-test",
-  "note": "v172 + admin v215"
+  "note": "v172 + admin v216"
 }

@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
-   the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
+   reading the AI's answer (the prompts are in ai.js), the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29968312';
+import { tr } from './lang.js?v=29968335';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -141,25 +141,6 @@ export function stats(W, from, to) {
   return { ws, runs, days: new Set([...ws.map(w => ymdA(new Date(w.start))), ...runs.map(r => r.date)]).size, sets, vol, prs: ws.flatMap(w => w.prs || []), km, longest: runs.reduce((a, r) => Math.max(a, +r.km || 0), 0), best: paces.length ? Math.min(...paces) : 0 };
 }
 export const pct = (a, b) => b ? (a >= b ? '+' : '') + Math.round((a - b) / b * 100) + '%' : '';
-/* ---------- what the AI chat gets ---------- */
-export function profileText(c, a, P) {
-  const inj = a.injuries.includes('none') ? 'None' : lst(PTL.inj, a.injuries), cond = a.conditions.includes('none') ? 'None' : lst(PTL.cond, a.conditions);
-  return `CLIENT PROFILE
-- Name: ${a.name}
-- Age / Gender: ${a.age} / ${a.gender}
-- Height: ${hFmt(a.heightCm)}
-- Current weight: ${k1(a.weightKg)} kg | Target weight: ${k1(a.targetKg)} kg (${a.targetKg < a.weightKg ? 'lose ' + k1(a.weightKg - a.targetKg) : a.targetKg > a.weightKg ? 'gain ' + k1(a.targetKg - a.weightKg) : 'maintain'}${a.targetKg !== a.weightKg ? ' kg' : ''})
-- Wants to do: ${a.train ? PTL.train[a.train] : 'not given'}
-- Goals (client's priority order): ${goalsOf(a).join(', ')}
-- Training level: ${lvlOf(a)}
-- Availability: ${a.daysPerWeek} days per week, ${a.sessionMin} minutes per session${known(a).offDays.length ? `, never on ${known(a).offDays.map(k => TDOW[k]).join(', ')}` : ''}
-${known(a).race ? `- Running target: ${raceT(known(a).race)}\n` : ''}- Equipment / setup: ${PTL.setup[a.setup] || a.setup}
-- Injuries / pain: ${inj}${a.injuryNote ? `\n  Client's note: "${a.injuryNote}"` : ''}
-- Medical conditions: ${cond}${a.conditionNote ? `\n  Client's note: "${a.conditionNote}"` : ''}
-- Diet: ${PTL.diet[a.diet] || a.diet} | Sleep: ${a.sleepHrs} hours/night | Job: ${PTL.job[a.job] || a.job}
-- Habits: ${habitsLine(a)}${a.habitNote ? `\n  Client's note: "${a.habitNote}"` : ''}
-- Assessment filled on: ${dt(P.submittedAt)}${P.updatedAt > P.submittedAt + 6e4 ? ` (last updated ${dt(P.updatedAt)})` : ''}`;
-}
 export const TDOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], TDOWH = ['Somvar', 'Mangalvar', 'Budhvar', 'Guruvar', 'Shukravar', 'Shanivar', 'Ravivar'];
 export const dayH = k => tr(TDOWH[k]);
 export const ymdT = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -203,6 +184,9 @@ export function aiJson(txt) {
     try { const j = JSON.parse(f(cut(x))); if (j && typeof j === 'object') return j; } catch (e) { last = e; }
   throw last || new Error('no json');
 }
+/* a run in the AI's JSON: km and pace, and the other end of a range (km_min, pace_max = the slower pace). max = no record yet: both are the most he may do. A range the wrong way round is left out */
+const runOf = x => { const P = p => /^\d{1,2}:[0-5]\d$/.test(p || '') ? p : '', km = +x.km > 0 ? +x.km : null, pc = P(x.pace), lo = +x.km_min, slow = P(x.pace_max), t = String(x.target || '').slice(0, 30);
+  return { km, pace: pc, ...(km && lo > 0 && lo <= km ? { kmMin: lo } : {}), ...(pc && slow && paceSec(slow) >= paceSec(pc) ? { paceMax: slow } : {}), ...(x.max === true ? { lim: 1 } : {}), ...(t ? { tgt: t } : {}) }; };
 /* the AI's plan (JSON) → draft */
 export function tpParse(txt) {
   const j = aiJson(txt);
@@ -212,37 +196,9 @@ export function tpParse(txt) {
     const items = (Array.isArray(d.items) ? d.items : []).slice(0, 30).map(x => { const r = tpMatch(x.name); if (!r) miss.push(String(x.name || '?'));
       const run = r ? r.k === 'kt' : !!(x.km || x.pace);
       return { ex: r ? r.id : null, name: r ? r.name : String(x.name || 'Exercise').slice(0, 60), muscle: r ? r.muscle : '', k: r ? r.k : run ? 'kt' : 'wr', sets: Math.max(1, Math.min(20, Math.round(+x.sets || (run ? 1 : 3)))),
-        ...(run ? { km: +x.km > 0 ? +x.km : null, pace: /^\d{1,2}:[0-5]\d$/.test(x.pace || '') ? x.pace : '' } : { tgt: String(x.target || x.tgt || x.reps || '').slice(0, 30) }), note: String(x.note || '').slice(0, 200) }; });
+        ...(run ? runOf(x) : { tgt: String(x.target || x.tgt || x.reps || '').slice(0, 30) }), note: String(x.note || '').slice(0, 200) }; });
     v.days[k] = { rest: !!d.rest || !items.length, name: String(d.name || '').slice(0, 40), note: String(d.note || '').slice(0, 200), items }; });
   return { v, miss, report: String(j.report || '').trim().slice(0, 2000) };
-}
-/* the JSON format + rules + exercise list, shared by the first-plan prompt and the weekly one */
-export function tpFmt(start, report, x = {}) {
-  const L = x.pool || rows(), names = LIBS.MUSCLES.map(mu => { const r = L.filter(x => x.muscle === mu && x.status !== 'deleted'); return r.length ? `${mu}: ${r.map(x => x.name).join(' | ')}` : ''; }).filter(Boolean).join('\n');
-  return `${x.frame ? x.frame + '\n\n' : ''}REPLY FORMAT
-First write 3–5 short lines in simple Hinglish explaining the plan for me. Then give ONLY this JSON in one code block:
-{
-  "name": "short plan name, e.g. Fat loss · Week 1",
-  "start": "${start}",
-  "weeks": 1,
-  "note": "one or two lines for the client, simple Hinglish",${report ? `
-  "report": "my message to the client about the week that just ended: simple Hinglish, warm but honest, 4-8 short lines, second person (aap), what went well, what to change, what to focus on next week. No markdown.",` : ''}
-  "days": [
-    { "day": "Mon", "name": "Chest + Triceps", "note": "optional", "items": [
-      { "name": "<exact exercise name from the list>", "sets": 4, "target": "8-10 reps", "note": "optional, e.g. 40 kg" } ] },
-    { "day": "Tue", "name": "Easy Run", "items": [ { "name": "Easy Run", "sets": 1, "km": 5, "pace": "6:45", "note": "conversational pace" } ] },
-    { "day": "Wed", "rest": true, "note": "20 min easy walk" }
-  ]
-}
-RULES
-- One week only: "weeks": 1 and "start": "${start}" (a Monday). Give all 7 days, Mon to Sun. A rest day is { "day": "...", "rest": true }.
-- Use ONLY exercise names exactly as written in the list below.
-- Runs (Running list): give "km" and, if useful, "pace" as m:ss per km; "sets" = rounds (e.g. Intervals: sets 6, km 0.4).
-- Other exercises: "target" like "8-10 reps", "12 reps", "30 sec", "10 min", max 30 characters. Put a suggested weight in "note" when you know the client's numbers.
-- sets 1–20. Keep notes short.
-
-EXERCISE LIST
-${names}`;
 }
 /* the next week of a sent plan: the day after it ends, or the coming Monday if that is already past */
 export function tpNextStart(cur) {
@@ -396,46 +352,7 @@ export const DFL = { diet: { veg: 'Veg', egg: 'Eggetarian', nonveg: 'Non-veg', v
 const dfl1 = (k, v) => DFL[k][v] ? tr(DFL[k][v]) : String(v || '—');
 export const dfl = (k, v) => Array.isArray(v) ? v.map(x => dfl1(k, x)).join(', ') : dfl1(k, v);
 export const dpMac = s => `${Math.round(s.kcal)} kcal · P ${r1(s.p)} · C ${r1(s.c)} · F ${r1(s.f)}`;
-/* AI: prompt with the profile + diet form, and the AI's JSON back into the editor */
-export function dpPrompt(c, P, X, tgNow, allowed = FOODS) {
-  const f = X && X.form && X.form.f, s = dpTargets(P.a), tg = tgNow && +tgNow.kcal ? tgNow : s;
-  const foods = FGROUPS.map(g => `${g}: ${allowed.filter(x => x.g === g).map(x => `${x.n} [${x.u}] ${x.m[0]} kcal, ${x.m[1]} g protein`).join(' | ')}`).filter(x => !x.endsWith(': ')).join('\n');
-  return `${profileText(c, P.a, P)}
-${f ? `
-DIET FORM
-- Eats: ${dfl('diet', f.diet)} | Meals a day: ${f.meals} | Wakes ${f.wake}, sleeps ${f.sleep} | Works out: ${dfl('trainTime', f.trainTime)}
-- A normal day now: "${f.dayFood}"${f.likes ? `\n- Likes: "${f.likes}"` : ''}
-- Avoids / allergies: ${dfl('avoid', f.avoid)}${f.avoidNote ? ` — "${f.avoidNote}"` : ''}
-- Who cooks: ${dfl('cook', f.cook)} | Eats out: ${dfl('outside', f.outside)} | Budget: ${dfl('budget', f.budget)}
-- Water ${f.water} L/day, tea/coffee ${f.tea} cups/day | Supplements: ${dfl('supps', f.supps)}${f.suppNote ? ` — "${f.suppNote}"` : ''}${f.note ? `\n- Note: "${f.note}"` : ''}` : '\nDIET FORM\n- Not filled yet. Use the diet type from the profile.'}
-
-DAILY TARGETS: ${tg ? `${tg.kcal} kcal, protein ${tg.p} g, carbs ${tg.c} g, fat ${tg.f} g` : 'decide sensible targets and say why'}
-
-TASK
-Make a one-day Indian diet plan (the same every day) that hits the targets within about 5%. Simple home food the client can really make, within the budget, respecting the diet type, avoid list, allergies and medical conditions. Main meals get 2–3 options with similar calories and protein so the client can swap.
-
-REPLY FORMAT
-First 3–5 short lines in simple Hinglish for me. Then ONLY this JSON in one code block:
-{
-  "name": "short plan name",
-  "note": "1-2 lines for the client, simple Hinglish",
-  "targets": { "kcal": 1800, "protein": 130, "carbs": 180, "fat": 55 },
-  "meals": [
-    { "name": "Breakfast", "time": "08:00", "note": "optional", "options": [
-      { "note": "optional", "items": [ { "food": "Besan chilla", "qty": 2, "unit": "piece" }, { "food": "Dahi / curd", "qty": 150, "unit": "g" } ] },
-      { "items": [ { "food": "Poha", "qty": 1, "unit": "plate" }, { "food": "Sattu drink", "qty": 1, "unit": "glass", "kcal": 160, "protein": 9, "carbs": 26, "fat": 2 } ] } ] }
-  ]
-}
-RULES
-- Prefer foods from the list below, written exactly as there, with the unit in [brackets]. For g and ml give grams / ml.
-- A food that is not in the list must have kcal, protein, carbs and fat for that qty.
-- A sabzi, curry or dal is never served alone: the same option must also have roti, chawal / rice, paratha, idli / dosa, chilla or bread with it.
-- Only healthy food: nothing fried, no sweets, sugar, maida, biscuits, namkeen or cold drinks.
-- 1 to 8 meals, max 3 options per meal, max 15 foods per option. Times as HH:MM (24 h).
-
-FOOD LIST (unit in brackets; numbers are for 100 g or 100 ml, else for 1 unit)
-${foods}`;
-}
+/* the AI's diet (JSON) → draft */
 export function dpParse(txt) {
   const j = aiJson(txt);
   const v = dpBlank(), miss = [], tg = j.targets || {};
@@ -503,69 +420,10 @@ export function copyText(t) {
 }
 export function fallbackCopy(t) { const x = document.createElement('textarea'); x.value = t; x.setAttribute('readonly', ''); x.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(x); x.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } x.remove(); return ok; }
 
-/* ---------- the two training prompts (v200) ----------
-   first = profile + rules + the first week. week = what the client did + the Sunday check-in; the answer brings the report for the client AND next week's plan. */
-const WHO = `You are my expert strength and running coach assistant. I am Abhinav Vyas, a personal trainer. This chat is about ONE client of mine; I review everything before it goes to the client.`;
-export function firstPrompt(c, P, x) {
-  return `${WHO}
-
-RULES FOR THIS WHOLE CHAT
-1. Remember the client profile, and above all every injury and medical condition. Never suggest anything that conflicts with them; pick a safer alternative and say why.
-2. Every plan fits the client's equipment, days per week and minutes per session (warm-up included).
-3. Write to the client in simple Hinglish (Roman script, the way people in India text). Exercise names stay in English.
-4. Every week I will send a WEEKLY UPDATE with what the client really did. Use it to make the next week.
-5. If something looks unsafe (pain, a medical condition, very fast weight change), say it clearly and tell me what to ask the client or when to suggest a doctor.
-
-${profileText(c, P.a, P)}
-
-TASK
-Make the training plan for this client's FIRST WEEK. Plans are made one week at a time.
-
-${tpFmt(nextMon(), false, x)}`;
-}
 /* the Mon–Sun week a Sunday check-in talks about; without a fresh check-in: the last 7 days */
 export function weekSpan(ci) {
   if (ci) { const s = new Date(ci.id + 'T00:00:00').getTime(); if (now() - s < 9 * DAY) return [s - 6 * DAY, s + DAY]; }
   return [now() - 7 * DAY, now()];
-}
-export function weekPrompt(c, P, W, L, cur, M, x) {
-  const a = P.a, last = L[L.length - 1], before = L.length > 1 ? L[L.length - 2] : null, [from, to] = weekSpan(last), st = stats(W, from, to), prev = stats(W, from - 7 * DAY, from);
-  const start = cur ? tpNextStart(cur) : nextMon(), avail = last && last.nextDays != null ? last.nextDays : a.daysPerWeek, planned = cur ? cur.days.filter(d => !d.rest).length : a.daysPerWeek;
-  const planTxt = cur ? cur.days.map((d, k) => `  - ${TDOW[k]}: ${d.rest ? 'Rest' + (d.note ? ` (${d.note})` : '') : `${d.name || 'Workout'}: ${d.items.map(x => `${x.name} ${tpLine(x)}${x.note ? ` [${x.note}]` : ''}`).join('; ')}`}`).join('\n') : '  (no plan was sent yet)';
-  const exLine = w => w.items.map(it => { const ex = exInfo(it.ex, W.custom), done = it.sets.filter(s => s.done); return done.length ? `${ex.name} ${done.map(s => setText(ex, s)).join(', ')}${it.note ? ` (client note: "${it.note}")` : ''}` : ''; }).filter(Boolean).join('; ');
-  const sess = st.ws.map(w => `  - ${new Date(w.start).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}: ${w.name || 'Workout'} (${Math.round(((w.end || w.start) - w.start) / 60000)} min): ${exLine(w) || 'no sets marked done'}`).join('\n');
-  const runs = st.runs.filter(r => !r.w).map(r => `  - ${dayId(r.date)}: ${k1(r.km)} km in ${pace(r.sec || 0)}${+r.km >= 1 && r.sec ? ` (${pace(r.sec / r.km)} /km)` : ''}`).join('\n');
-  const ci = last ? `SUNDAY CHECK-IN (${dayId(last.id)})${now() - new Date(last.id + 'T00:00:00').getTime() >= 9 * DAY ? ' — older check-in, this week\'s is not filled yet' : ''}
-- How the plan felt: ${PTL.fb[last.feedback] || last.feedback || 'not said'}${last.feedbackNote ? ` — "${last.feedbackNote}"` : ''}
-- Energy: ${last.energy}/5 | Weight: ${k1(last.weightKg)} kg${before ? ` (previous ${k1(before.weightKg)} kg)` : ''}, start ${k1(a.weightKg)} kg, target ${k1(a.targetKg)} kg
-- New pain / injury: ${last.pain ? 'YES: "' + (last.painNote || '') + '"' : 'No'}
-${last.dietPct != null ? `- Diet plan followed: ${last.dietPct}% of planned meals (${last.dietDone}/${last.dietTot})\n` : ''}- Days available next week: ${avail}${last.nextNote ? ` — "${last.nextNote}"` : ''}` : `SUNDAY CHECK-IN\n- Not filled yet. Plan for ${avail} days.`;
-  const m1 = (M || [])[(M || []).length - 1], m0 = (M || []).length > 1 ? M[M.length - 2] : null;
-  const ms = m1 ? `\nBODY MEASUREMENTS (${monA(m1.id)}${m0 ? `, change vs ${monA(m0.id)}` : ''})\n- ${MSL.filter(([k]) => m1[k] != null).map(([k, t, u]) => `${t} ${k1(m1[k])} ${u}${m0 && m0[k] != null ? ` (${m1[k] - m0[k] >= 0 ? '+' : ''}${k1(m1[k] - m0[k])})` : ''}`).join(' | ')}\n` : '';
-  return `WEEKLY UPDATE — ${a.name}
-${WHO}
-
-${profileText(c, a, P)}
-
-THE PLAN FOR THIS WEEK${cur ? ` (${cur.name || 'Training plan'}, from ${cur.start})` : ''}
-${planTxt}
-
-WHAT THE CLIENT DID (${dts(from)} – ${dts(to - 1)})
-- Workout days: ${st.days} of ${planned} planned${st.days < planned ? ` (${planned - st.days} missed)` : ''} | Sets done: ${st.sets}${st.vol ? ` | Volume: ${Math.round(st.vol).toLocaleString('en-IN')} kg` : ''}
-${sess ? sess + '\n' : '  (no workouts logged)\n'}- New personal records: ${st.prs.length ? st.prs.join('; ') : 'none'}
-${runs ? '- Runs:\n' + runs + '\n' : ''}- The week before: ${prev.days} workout days, ${prev.sets} sets${prev.vol ? `, volume ${pct(st.vol, prev.vol)} since then` : ''}
-
-${ci}
-${ms}
-TASK
-1. Write "report": my message to the client about this week.
-2. Make NEXT WEEK's plan (start ${start}, one week): compare the plan with what was really done.
-- Done fully with good feel: progress a little (one more rep, or +2.5 kg / +5% on the main lifts).
-- Missed, too hard or painful: repeat lighter, swap for a safer exercise, or drop it. Never load a painful area.
-- "Confusing" feedback: simpler exercises. "Too easy": more sets or load.
-- Fit exactly ${avail} training day${avail === 1 ? '' : 's'}; the rest are rest days.
-
-${tpFmt(start, true, x)}`;
 }
 /* an assessment from an older form may miss fields: fill them so no page or prompt breaks */
 export const fixA = a => a ? { ...a, name: a.name || 'Client', injuries: Array.isArray(a.injuries) ? a.injuries : ['none'], conditions: Array.isArray(a.conditions) ? a.conditions : ['none'], daysPerWeek: +a.daysPerWeek || 3, sessionMin: +a.sessionMin || 45, weightKg: +a.weightKg || 0, targetKg: +a.targetKg || +a.weightKg || 0, heightCm: +a.heightCm || 0 } : null;
