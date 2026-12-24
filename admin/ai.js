@@ -2,9 +2,9 @@
    The app has already worked out everything that is a number (planner: plan.js, diet.js): the message hands over all of it, so the AI only does what it is good at: read the client's own words, choose, explain and write.
    The answer has two parts: the whole plan to read in the chat, then the same plan as JSON for the app (K.tpParse, K.dpParse). Order of the text: client, my direction, the numbers, safety, how to build, lists, reply, last check.
    The words here are for the AI, so they are English and never translated; only what the planner says about this client (whyPlan, askPlan ...) comes in the app's language. */
-import * as K from './coach.js?v=29968369';
-import * as T from './plan.js?v=29968369';
-import * as F from './diet.js?v=29968369';
+import * as K from './coach.js?v=29968370';
+import * as T from './plan.js?v=29968370';
+import * as F from './diet.js?v=29968370';
 const { k1, PTL, TDOW, DAY } = K, has = T.has;
 /* what a client typed: one line, no quotes or brackets of its own, so it can neither end the quote nor look like the JSON */
 const q = (t, n = 400) => `"${String(t || '').replace(/\s+/g, ' ').replace(/["“”`]/g, "'").replace(/[{}]/g, '').trim().slice(0, n)}"`;
@@ -222,7 +222,7 @@ const okFood = (S, r) => S.foods.some(x => r.test(x.n));
 const mostText = S => `roti ${S.high ? 5 : 4}, paratha 3, cooked rice ${S.sugar ? 150 : S.high ? 350 : 250} g${okFood(S, /^paneer/i) ? ', paneer 200 g' : ''}${okFood(S, /^soya chunks/i) ? ', dry soya chunks 60 g' : ''}${okFood(S, /^anda \(/i) ? ', whole eggs 4' : ''}${okFood(S, /^egg white/i) ? ', egg whites 6 (and 8 in the whole day)' : ''}${okFood(S, /^whey/i) ? ', whey 2 scoops' : ''}`;
 /* B = buildDiet(): { S, v }. x = { X, L, cur = the training plan } */
 export function dietPrompt(c, B, x) {
-  const P = c.pt, { S, v } = B, L = x.L || [], tg = S.tg, f = S.f, { meals: M, day } = F.mealFrame(S, v), low = Math.round(tg.p * .95), wheyNo = !okFood(S, /^whey/i), days = x.cur ? x.cur.days.map((d, k) => `${TDOW[k]} ${d.rest || !d.items.length ? 'rest' : d.name || 'workout'}`).join(', ') : '';
+  const P = c.pt, { S, v } = B, L = x.L || [], tg = S.tg, f = S.f, { meals: M, day } = F.mealFrame(S, v), low = Math.round(tg.p * .95), /* no milk, but curd or paneer in the client's own day: diet.js keeps those in, so the message must say it */ milkOk = has(S.avoid, 'lactose') ? ((L => L.length > 1 ? L.join(' and ') + ' are' : L.length ? L[0] + ' is' : '')([okFood(S, /^dahi/i) && 'curd', okFood(S, /^paneer/i) && 'paneer', okFood(S, /^whey/i) && 'whey'].filter(Boolean))) : '', wheyNo = !okFood(S, /^whey/i), days = x.cur ? x.cur.days.map((d, k) => `${TDOW[k]} ${d.rest || !d.items.length ? 'rest' : d.name || 'workout'}`).join(', ') : '';
   const foods = [...K.FGROUPS].sort((p, r) => (r === 'Gym') - (p === 'Gym')).map(g => { const A = S.foods.filter(y => y.g === g); return A.length ? `${g}${g === 'Gym' ? ' (my first choice)' : ''}: ${A.map(y => `${y.n} [${y.u}] ${y.m.map(k1).join('/')}`).join(' | ')}` : ''; }).filter(Boolean).join('\n');
   return `DIET PLAN for ${first(S.a)}
 
@@ -233,7 +233,7 @@ ${ORDER}
 === 1. THE CLIENT ===
 ${clientText(P, S.a, x.X, S.dir)}
 ${f ? `Diet form:
-${lines([`Eats: ${EAT[S.type] || EAT.veg}`, `Wakes up ${f.wake || '?'}, sleeps ${f.sleep || '?'}. Works out: ${WHEN[f.trainTime]}`, `A normal day of eating now: ${q(f.dayFood, 800)}`, f.likes && `Likes: ${q(f.likes)}`, `Must not get: ${S.avoid.length ? list(S.avoid.map(k => AVOID[k])) : 'nothing ticked'}${said('In the client\'s words', f.avoidNote)}`, `Kitchen: ${COOK[f.cook]}. Eats out ${OUT[f.outside]}. Budget ${BUD[f.budget]}`, `Water ${f.water || '?'} litres, tea or coffee ${f.tea || 0} cups a day`, `Takes now: ${list((f.supps || []).filter(k => k !== 'none').map(k => SUPP[k])) || 'no supplements'}${said('Words on supplements', f.suppNote)}`, f.note && `Note from the client: ${q(f.note)}`])}` : `The diet form is not filled. Eats: ${EAT[S.type] || EAT.veg}. Use simple everyday food and tell me what to ask.`}${days ? `\nTraining week: ${days}` : ''}
+${lines([`Eats: ${EAT[S.type] || EAT.veg}`, `Wakes up ${f.wake || '?'}, sleeps ${f.sleep || '?'}. Works out: ${WHEN[f.trainTime]}`, `A normal day of eating now: ${q(f.dayFood, 800)}`, f.likes && `Likes: ${q(f.likes)}`, `Must not get: ${S.avoid.length ? list(S.avoid.map(k => AVOID[k])) : 'nothing ticked'}${milkOk ? `. But ${milkOk} fine: the client eats that already` : ''}${said('In the client\'s words', f.avoidNote)}`, `Kitchen: ${COOK[f.cook]}. Eats out ${OUT[f.outside]}. Budget ${BUD[f.budget]}`, `Water ${f.water || '?'} litres, tea or coffee ${f.tea || 0} cups a day`, `Takes now: ${list((f.supps || []).filter(k => k !== 'none').map(k => SUPP[k])) || 'no supplements'}${said('Words on supplements', f.suppNote)}`, f.note && `Note from the client: ${q(f.note)}`])}` : `The diet form is not filled. Eats: ${EAT[S.type] || EAT.veg}. Use simple everyday food and tell me what to ask.`}${days ? `\nTraining week: ${days}` : ''}
 
 === 2. MY DIRECTION ===
 ${dirText(S.dir, true)}
@@ -271,7 +271,7 @@ ${day.picks.map((d, i) => `  ${M[i].name}: ${d.items.map(qty).join(' + ')} = ${m
   Whole day = ${mac(day)}
 ` : ''}
 DISHES FOR THE OTHER OPTIONS, all added up for this client${S.vegDays.length ? '. "no egg, no meat" = good for ' + S.vegDays.map(k => TDOW[k]).join(', ') : ''}:
-${M.map((m, i) => `Meal ${i + 1}, ${m.name}:\n${m.ideas.length ? m.ideas.filter(d => !day || !day.picks.includes(d)).map(d => `  ${d.items.map(qty).join(' + ')} = ${mac(d)}${S.vegDays.length && d.veg ? ' (no egg, no meat)' : ''}`).join('\n') : '  no ready idea, build it from section 7'}`).join('\n')}
+${M.map((m, i) => [m, i, m.ideas.filter(d => !day || !day.picks.includes(d))]).map(([m, i, more]) => `Meal ${i + 1}, ${m.name}:\n${more.length ? more.map(d => `  ${d.items.map(qty).join(' + ')} = ${mac(d)}${S.vegDays.length && d.veg ? ' (no egg, no meat)' : ''}`).join('\n') : '  no ready idea, build it from section 7'}`).join('\n')}
 
 === 7. FOOD LIST ===
 name [unit] kcal/protein/carbs/fat. For g and ml the numbers are for 100, for all other units for 1. Cooked dishes already contain normal cooking oil. Allergies, dislikes, budget and illness are already taken out as far as my app understood them; read the client's words again yourself.
