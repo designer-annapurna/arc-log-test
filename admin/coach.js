@@ -1,7 +1,7 @@
 /* Arc Admin: coaching logic without any page code. Labels of the client forms, training numbers, plan and diet checks,
    the AI prompts and reading the AI's answer, the food list, PDF export. Everything here was proven in the old admin app (v62–v150);
    data shapes are the ones the client app reads, so do not change them on one side only. */
-import { tr } from './lang.js?v=29967823';
+import { tr } from './lang.js?v=29967882';
 export const DAY = 864e5, now = () => Date.now();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dt = ms => ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -19,7 +19,7 @@ export function setLib(src) {
 export const TYPES = [['wr', 'Weight × Reps (kg aur reps)'], ['r', 'Sirf Reps (bodyweight)'], ['sec', 'Time (seconds)'], ['min', 'Time (minutes)'], ['d', 'Distance (meter)'], ['wd', 'Weight × Distance (kg aur meter)'], ['kt', 'Run (km aur time)']];
 /* What the planner works with. A form is checked by the app that sends it and only partly by the rules, so any text or number can stand in it: an unknown choice becomes the usual one,
    an unknown injury or illness becomes "other" (the coach is told to look), an impossible number is left out. Pages show the form as it is (escaped), only the planner uses these. */
-const pickK = (map, v, d) => typeof v === 'string' && v in map ? v : d, listK = (map, L, d) => [...new Set((Array.isArray(L) ? L : []).map(x => pickK(map, x, d)).filter(Boolean))], numK = (v, lo, hi, d) => +v >= lo && +v <= hi ? +v : d, orNone = L => L.length ? L : ['none'];
+const pickK = (map, v, d) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(map, v) ? v : d, listK = (map, L, d) => [...new Set((Array.isArray(L) ? L : []).map(x => pickK(map, x, d)).filter(Boolean))], numK = (v, lo, hi, d) => +v >= lo && +v <= hi ? +v : d, orNone = L => L.length ? L : ['none'];
 export function known(a0) {
   const a = fixA(a0), weightKg = numK(a.weightKg, 20, 300, 0), goals = listK(PTL.goal, a.goals && a.goals.length ? a.goals : [a.goal], '');
   return { ...a, train: pickK(PTL.train, a.train, ''), level: pickK(PTL.level, a.level, 'beginner'), runLevel: pickK(PTL.runLevel, a.runLevel, undefined), setup: pickK(PTL.setup, a.setup, 'gym'), job: pickK(PTL.job, a.job, 'desk'), diet: pickK(PTL.diet, a.diet, 'veg'), goals: goals.length ? goals : ['general'], goal: '',

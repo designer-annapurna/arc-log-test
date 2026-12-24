@@ -1,13 +1,13 @@
 /* Arc Admin: the coaching pages of one client. Week (check-in → report → next plan), training plan, diet plan, AI chat, workouts, body, forms, welcome message.
    A plan being edited is a draft on this phone (arcadm_tp_<uid>, arcadm_dp_<uid>) until "Client ko bhejo"; a report too (arcadm_rp_<uid>_<week>). */
-import * as K from './coach.js?v=29967823';
-import * as S from './data.js?v=29967823';
-import { $, ic, R, go, swap, mark, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967823';
-import { tr } from './lang.js?v=29967823';
-import * as T from './plan.js?v=29967823';
-import * as F from './diet.js?v=29967823';
-import { dirPage, steps, flow, buildTrain, buildDiet, planDue, curFaults, madeBox, capBox, forgetDir } from './dirpage.js?v=29967823';
-import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967823';
+import * as K from './coach.js?v=29967882';
+import * as S from './data.js?v=29967882';
+import { $, ic, R, go, swap, mark, back, leave, sheet, sure, menu, toast, busy, party } from './ui.js?v=29967882';
+import { tr } from './lang.js?v=29967882';
+import * as T from './plan.js?v=29967882';
+import * as F from './diet.js?v=29967882';
+import { dirPage, steps, flow, buildTrain, buildDiet, planDue, curFaults, madeBox, capBox, forgetDir } from './dirpage.js?v=29967882';
+import { page, bar, head, moreBtn, row, empty, loading, failed, dl, draw, waLink, thumb, mChips, exFind } from './admin.js?v=29967882';
 const { ls, nameOf, why, isPT } = S, { esc, dts, dt, dtt, dayId, k1, now, DAY, TDOW, TDOWH, PTL, t12 } = K;
 const JP = o => JSON.parse(JSON.stringify(o)), toDay = () => new Date().setHours(0, 0, 0, 0), ymdMs = s => new Date(s + 'T00:00:00').getTime(), plus = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return K.ymdT(d); };
 const at = (c, s, o = {}) => ({ p: 'client', id: c.id, s, ...o });
@@ -41,7 +41,7 @@ function showWeek(c, W, L, RP, cur, X) {
     <h2 class="stp${rep && dr == null ? ' done' : ''}"><i>${rep && dr == null ? ic('ok', 3) : 2}</i>${rep && dr == null ? tr('Report bhej di') : tr('Report likho')}</h2><div class="cardx">${open ? `<textarea class="in" id="rpT" rows="7" maxlength="2000" placeholder="${tr('Seedhe client se baat karo: kya achha raha, kya badalna hai, agle hafte kis par dhyan dena hai.')}">${esc(dr != null ? dr : rep ? rep.text : draftR)}</textarea>${draftR && dr == null ? `<p class="hint">${tr('App ne asli numbers se likha hai. Padh lo, badalna ho to badlo.')}</p>` : ''}<p class="err" id="rpE" role="alert"></p><button class="btn wide" type="button" data-a="rp">${ic('send')}${tr('Client ko bhejo')}</button>${rep ? '<button class="lk" type="button" data-a="rpx">' + tr('Rehne do, purani report theek hai') + '</button>' : ''}` : `<p class="rpt">${esc(rep.text)}</p><p class="hint">${tr('Client ko {0} se dikh rahi hai.', dtt(rep.at))}</p><button class="btn alt wide" type="button" data-a="rpe">${ic('edit')}${tr('Badlo')}</button>`}</div>
     ${latest ? `<h2 class="stp${nextOk ? ' done' : ''}"><i>${nextOk ? ic('ok', 3) : 3}</i>${nextOk ? tr('Agle hafte ka plan bhej diya') : tr('Agle hafte ka plan')}</h2><div class="box">${row('lift', nextOk ? esc(tp.name) : 'Training plan', nextOk ? `${dts(ymdMs(tp.start))} – ${dts(S.planLast(tp))}` : B.f.n ? tr('Taiyaar hai: {0} din. Check karke bhejo', B.f.n) : tr('Client agle hafte free nahi hai'), 'tp', { cls: 'gold' })}${mv ? row('food', 'Diet plan', esc(mv.move.why), 'tp', { cls: mv.move.by ? 'gold' : '' }) : ''}</div>` : ''}`,
     { w: k => swap(at(c, 'week', { w: L[+k].id }), +k > i ? 1 : -1), wk: () => go(at(c, 'wk')), st: k => { if (+k === 2) on1(); }, tp: on1, rpe: () => { ls.set(rpKey(c, ci.id), rep.text); showWeek(c, W, L, RP, cur, X); $('rpT').focus(); }, rpx: () => { ls.set(rpKey(c, ci.id), null); showWeek(c, W, L, RP, cur, X); },
-      rp: (x, b) => { const t = $('rpT').value.trim(); if (t.length < 3) { $('rpE').textContent = tr('Pehle kuch likho.'); return $('rpT').focus(); } busy(b, async () => { try { await S.saveReport(c, ci.id, t); ls.set(rpKey(c, ci.id), null); toast(tr('Report bhej di. Client ke PT tab me dikhegi.')); if (R.s === 'week') showWeek(c, W, L, RP, cur, X); } catch (e) { if ($('rpE')) $('rpE').textContent = why(e); } }); } },
+      rp: (x, b) => { const t = $('rpT').value.trim(); if (t.length < 3) { $('rpE').textContent = tr('Pehle kuch likho.'); return $('rpT').focus(); } busy(b, async () => { try { await S.saveReport(c, ci.id, t); const more = $('rpT') && $('rpT').value.trim(); /* written on while it was saving: stays as a draft */ ls.set(rpKey(c, ci.id), R.s === 'week' && more && more !== t ? more : null); toast(tr('Report bhej di. Client ke PT tab me dikhegi.')); if (R.s === 'week') showWeek(c, W, L, RP, cur, X); } catch (e) { if ($('rpE')) $('rpE').textContent = why(e); } }); } },
     e => { if (e.target.id === 'rpT') { ls.set(rpKey(c, ci.id), e.target.value.trim() || rep ? e.target.value : null); $('rpE').textContent = ''; } });
   bar(more ? `<div class="sb fb"><button class="btn wide ${told ? 'gold' : 'alt'}" type="button" data-a="tp">${tr('Aage: {0}', tr('workout aur diet'))}</button></div>` : '');
   const on = document.querySelector('.wkc [aria-selected=true]'); if (on) on.parentElement.scrollLeft = on.offsetLeft - 120;
@@ -80,6 +80,8 @@ function tpDraft(c, cur) { if (TD && TD.id === c.id) return TD; const k = ls.jso
 const tpDirty = (c, cur) => { const d = tpDraft(c, cur); return !!d && (!cur || JSON.stringify(d.v) !== JSON.stringify(K.tpClone(cur))); };
 function tpKeep(c, cur) { ls.set(tKey(c), tpDirty(c, cur) ? JSON.stringify({ v: TD.v, base: cur ? cur.ver : 0, at: now(), auto: TD.auto, made: TD.made, ok: TD.ok }) : null); }
 function tpSet(c, v, cur, auto) { TD = { id: c.id, v: K.tpClone(v) }; if (auto) Object.assign(TD, { auto, made: JSON.stringify(TD.v) }); tpKeep(c, cur); }
+/* after a send: the draft is gone, but what he changed while it was on its way (slow net) stays as a draft. was = the plan as it was sent */
+function tpSent(c, was, cur) { const k = TD && TD.id === c.id ? TD : ls.json(tKey(c)); if (!k || JSON.stringify(k.v) === was) { ls.set(tKey(c), null); if (TD === k) TD = null; } else { k.ok = 0; ls.set(tKey(c), JSON.stringify({ v: k.v, base: cur.ver, at: now(), auto: k.auto, made: k.made })); } }
 /* changed by hand: then the app never replaces it without asking */
 const tpEdited = (c, cur) => { const d = tpDraft(c, cur); return !!d && (d.auto ? JSON.stringify(d.v) !== d.made : tpDirty(c, cur)); };
 /* the app's own plan for the next week becomes the draft when a new week is due (first week: after the coach gave his direction) */
@@ -111,8 +113,9 @@ export function ways(c, ctx, due, to) {
 export async function sendAll(c, w, b) {
   const { cur, X } = w, t = w.tp && tpDraft(c, cur), d = w.dp && dpDraft(c, X), er = [...(t ? K.tpCheck(t.v) : []), ...(d ? K.dpCheck(d.v) : [])], here = () => R.id === c.id && R.s === 'dir'; if (er.length) return toast(er[0], true);
   if (!isPT(c) && !await sure(tr('PT band hai, phir bhi bhejna hai?'), tr('Client ko ye plan tab dikhega jab aap PT chalu karoge.'), tr('Haan, bhejo'), false)) return;
+  const tv = t && JSON.stringify(t.v), dv = d && JSON.stringify(d.v), open = s => { if (R.id === c.id && R.s === s) draw(null); };   /* he opened that plan meanwhile: the page must know that it is sent, or his next change would be lost */
   await busy(b, async () => { let half = false; try {
-    if (t) { await S.sendPlan(c, t.v); ls.set(tKey(c), null); if (TD === t) TD = null; half = !!d; } if (d) { await S.sendDiet(c, d.v, d.base); ls.set(dKey(c), null); if (DD === d) DD = null; }
+    if (tv) { tpSent(c, tv, await S.sendPlan(c, JSON.parse(tv))); half = !!d; open('train'); } if (dv) { dpSent(c, dv, await S.sendDiet(c, JSON.parse(dv), d.base)); open('diet'); }
     party(); toast(t && d ? tr('Workout aur diet dono bhej diye. Client ko app kholte hi dikhenge.') : t ? tr('Plan bhej diya. Client ko app kholte hi dikhega.') : tr('Diet bhej di. Client ko app kholte hi dikhegi.')); } catch (x) { toast(half ? tr('Workout chala gaya, diet nahi gayi. {0}', why(x)) : why(x), true); } });
   if (here()) { draw(null); scrollTo(0, 0); }
 }
@@ -152,7 +155,7 @@ const withLoaded = (c, here, show) => withData(c, 'Training plan', here, () => P
 async function sendPlan(c, cur, b) {
   const v = TD.v, err = K.tpCheck(v); if (err.length) { TD.err = err; draw(null); scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (!isPT(c) && !await sure(tr('PT band hai, phir bhi bhejna hai?'), tr('Client ko ye plan tab dikhega jab aap PT chalu karoge.'), tr('Haan, bhejo'), false)) return;
-  busy(b, async () => { try { await S.sendPlan(c, v); ls.set(tKey(c), null); TD = null; party(); toast(tr('Plan bhej diya. Client ko app kholte hi dikhega.')); if (R.s === 'train') draw(null); } catch (x) { toast(why(x), true); } });
+  busy(b, async () => { const was = JSON.stringify(v); try { tpSent(c, was, await S.sendPlan(c, v)); party(); toast(tr('Plan bhej diya. Client ko app kholte hi dikhega.')); if (R.s === 'train') draw(null); } catch (x) { toast(why(x), true); } });
 }
 function nextSheet(c, cur, has) {
   const from = K.tpNextStart(cur), s = sheet(`<h2>${tr('{0} se agla hafta', dts(ymdMs(from)))}</h2>${has ? `<button class="btn wide gold" type="button" data-k="app">${ic('ai')}${tr('App se banao')}</button>` : ''}<button class="btn alt wide" type="button" data-k="same">${ic('copy')}${tr('Isi plan se shuru karo')}</button><button class="btn alt wide" type="button" data-k="blank">${ic('edit')}${tr('Khaali se banao')}</button>`);
@@ -228,6 +231,8 @@ const dKey = c => 'arcadm_dp_' + c.id;
 function dpDraft(c, X) { if (DD && DD.id === c.id) return DD; const k = ls.json(dKey(c)); return (DD = k && k.v && Array.isArray(k.v.meals) ? { id: c.id, v: K.dpClone(k.v), base: k.base || 0, auto: k.auto, made: k.made, turn: k.turn || 0, ok: k.ok } : X && X.cur ? { id: c.id, v: K.dpClone(X.cur), base: X.cur.ver } : null); }
 const dpDirty = (c, cur) => { const d = dpDraft(c, { cur }); return !!d && (!cur || JSON.stringify(d.v) !== JSON.stringify(K.dpClone(cur))); };
 function dpKeep(c, cur) { ls.set(dKey(c), dpDirty(c, cur) ? JSON.stringify({ v: DD.v, base: DD.base, at: now(), auto: DD.auto, made: DD.made, turn: DD.turn, ok: DD.ok }) : null); }
+/* the same as tpSent */
+function dpSent(c, was, cur) { const k = DD && DD.id === c.id ? DD : ls.json(dKey(c)); if (!k || JSON.stringify(k.v) === was) { ls.set(dKey(c), null); if (DD === k) DD = null; } else { k.ok = 0; k.base = cur.ver; ls.set(dKey(c), JSON.stringify({ v: k.v, base: cur.ver, at: now(), auto: k.auto, made: k.made, turn: k.turn })); } }
 function dpSet(c, v, base, cur, auto, turn = 0) { DD = { id: c.id, v: K.dpClone(v), base: base || 0, turn }; if (auto) Object.assign(DD, { auto, made: JSON.stringify(DD.v) }); dpKeep(c, cur); }
 const dpEdited = (c, X) => { const d = dpDraft(c, X); return !!d && (d.auto ? JSON.stringify(d.v) !== d.made : dpDirty(c, X.cur)); };
 /* what the weight of the last check-ins says about the diet that runs; only news since it was sent */
@@ -274,7 +279,7 @@ export function dietForm(F) { const f = F.f, L = K.dfl, no = f.avoid && !f.avoid
 async function sendDiet(c, cur, b) {
   const err = K.dpCheck(DD.v); if (err.length) { DD.err = err; draw(null); scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (!isPT(c) && !await sure(tr('PT band hai, phir bhi bhejna hai?'), tr('Client ko ye diet tab dikhegi jab aap PT chalu karoge.'), tr('Haan, bhejo'), false)) return;
-  busy(b, async () => { try { await S.sendDiet(c, DD.v, DD.base); ls.set(dKey(c), null); DD = null; party(); toast(tr('Diet bhej di. Client ko app kholte hi dikhegi.')); if (R.s === 'diet') draw(null); } catch (x) { toast(why(x), true); } });
+  busy(b, async () => { const d = DD, was = JSON.stringify(d.v); try { dpSent(c, was, await S.sendDiet(c, d.v, d.base)); party(); toast(tr('Diet bhej di. Client ko app kholte hi dikhegi.')); if (R.s === 'diet') draw(null); } catch (x) { toast(why(x), true); } });
 }
 function dMeta(c, cur) {
   const v = DD.v, s = sheet(`<h2>${tr('Diet ki jaankari')}</h2><label class="l" for="mN">${tr('Naam')}</label><input class="in" id="mN" maxlength="60" placeholder="${tr('Jaise: Fat loss · Veg · 1800')}" value="${esc(v.name)}"><label class="l" for="mT">${tr('Client ke liye note')}</label><textarea class="in" id="mT" rows="3" maxlength="500" placeholder="${tr('Jaise: tel kam, roz 3 litre paani, cheeni band')}">${esc(v.note)}</textarea><button class="btn wide" type="button" data-ok style="margin-top:14px">${tr('Theek hai')}</button>`, { dirty: () => $('mN').value !== v.name || $('mT').value !== v.note });

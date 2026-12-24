@@ -2496,6 +2496,8 @@ async function ptSave(noNav) {
   if (keys.length) { const p = view.querySelector('.pt-err[id^=pe_]:not(:empty)'); if (p) { p.scrollIntoView({ block: 'center', behavior: 'smooth' }); const f = p.previousElementSibling && p.previousElementSibling.matches('input,select,textarea') ? p.previousElementSibling : null; if (f) setTimeout(() => f.focus({ preventScroll: true }), 300); }
     toast(keys.length === 1 ? L('Ek cheez baaki hai, laal likha dekho', '1 thing is missing, see the red text') : L(keys.length + ' cheezein baaki hain, laal likha dekho', keys.length + ' things are missing, see the red text'), 'bad'); return false; }
   const v = PTD.v, btn = view.querySelector('[data-a=ptSave]'), txt = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Save ho raha hai…'; }
+  /* slow net: what is typed while the form goes out would be lost, so its page waits; the way back and the tabs stay open */
+  const sub0 = sub, D0 = PTD, hold = [...view.children]; hold.forEach(e => { e.inert = true; });
   const clip = (s, n) => String(s || '').trim().slice(0, n), n0 = LOGN;
   try {
     if (PTD.kind === 'form') {
@@ -2504,20 +2506,20 @@ async function ptSave(noNav) {
         train: v.train, goals: v.goals.slice(0, 5), ...(v.train !== 'run' ? { level: v.level } : {}), ...(v.train !== 'gym' ? { runLevel: v.runLevel } : {}), ...rcOut(v), daysPerWeek: +v.daysPerWeek, ...(v.offDays && v.offDays.length ? { offDays: v.offDays.map(Number).sort() } : {}), sessionMin: +v.sessionMin, setup: v.setup, injuries: v.injuries.slice(0, 10), injuryNote: clip(v.injuryNote, 500),
         conditions: v.conditions.slice(0, 8), conditionNote: clip(v.conditionNote, 500), diet: v.diet, sleepHrs: Math.round(ptNum(v.sleepHrs) * 2) / 2, job: v.job, smoke: v.smoke, alcohol: v.alcohol, ...(v.tobacco ? { tobacco: v.tobacco } : {}), habitNote: clip(v.habitNote, 500) };
       const r = await window.cloudPT.saveA(a, first); if (LOGN !== n0) return false;
-      PT.doc = { ...(PT.doc || {}), a, submittedAt: first ? Date.now() : PT.doc.submittedAt, updatedAt: Date.now() }; ptKeep(); PTD = null; ptDraftDrop('form');
+      PT.doc = { ...(PT.doc || {}), a, submittedAt: first ? Date.now() : PT.doc.submittedAt, updatedAt: Date.now() }; ptKeep(); if (PTD === D0) PTD = null; ptDraftDrop('form');
       if (a.daysPerWeek) syncWeeklyGoal(a.daysPerWeek, 'form');
       toast(r === 'queued' ? 'Phone me save hua, net aate hi Abhinav ko chala jayega' : first ? 'Form Abhinav ko chala gaya ✓' : 'Form save ho gaya ✓');
     } else if (PTD.kind === 'diet') {
       const first = !dfDone(), f = { diet: v.diet, meals: +v.meals, dayFood: clip(v.dayFood, 800), likes: clip(v.likes, 300), avoid: v.avoid.slice(0, 8), avoidNote: clip(v.avoidNote, 300), wake: v.wake, sleep: v.sleep, trainTime: v.trainTime,
         cook: v.cook, outside: v.outside, budget: v.budget, water: Math.round(ptNum(v.water) * 2) / 2, tea: Math.round(ptNum(v.tea)), supps: v.supps.slice(0, 7), suppNote: clip(v.suppNote, 300), note: clip(v.note, 400) };
       const r = await window.cloudPT.saveDF(f, first); if (LOGN !== n0) return false;
-      PT.dietForm = { f, at: first ? Date.now() : PT.dietForm.at, updatedAt: Date.now() }; ptKeep(); PTD = null; ptDraftDrop('diet');
+      PT.dietForm = { f, at: first ? Date.now() : PT.dietForm.at, updatedAt: Date.now() }; ptKeep(); if (PTD === D0) PTD = null; ptDraftDrop('diet');
       toast(r === 'queued' ? L('Phone me save hua, net aate hi Abhinav ko chala jayega', 'Saved on the phone; it goes to Abhinav when you are online') : first ? L('Diet form Abhinav ko chala gaya ✓', 'Diet form sent to Abhinav ✓') : L('Diet form save ho gaya ✓', 'Diet form saved ✓'));
     } else if (PTD.kind === 'meas') {
       const id = ym(), old = measThis(), c = { note: clip(v.note, 300) };
       for (const [k] of MS) { const s = String(v[k] ?? '').trim(); c[k] = s === '' ? null : kg1(ptNum(s)); }
       const r = await window.cloudPT.meas(id, c, !old); if (LOGN !== n0) return false;
-      PT.meas = [...(PT.meas || []).filter(x => x.id !== id), { ...c, id, at: old ? old.at : Date.now(), updatedAt: Date.now() }].sort((x, y) => x.id < y.id ? -1 : 1); ptKeep(); PTD = null; ptDraftDrop('meas');
+      PT.meas = [...(PT.meas || []).filter(x => x.id !== id), { ...c, id, at: old ? old.at : Date.now(), updatedAt: Date.now() }].sort((x, y) => x.id < y.id ? -1 : 1); ptKeep(); if (PTD === D0) PTD = null; ptDraftDrop('meas');
       toast(r === 'queued' ? L('Phone me save hua, net aate hi chala jayega', 'Saved on the phone; it goes up when you are online') : L('Measurements save ho gaye ✓', 'Measurements saved ✓'));
     } else {
       const id = ymd(sundayOf()), old = ptThisCi();
@@ -2525,14 +2527,15 @@ async function ptSave(noNav) {
         feedback: v.feedback, feedbackNote: clip(v.feedbackNote, 500), nextDays: +v.nextDays, nextNote: clip(v.nextNote, 300) };
       const dw = dietForCi(id); if (dw) Object.assign(c, { dietPct: dw.pct, dietDone: dw.done, dietTot: dw.tot });
       const r = await window.cloudPT.checkin(id, c, !old); if (LOGN !== n0) return false;
-      PT.checks = [...PT.checks.filter(x => x.id !== id), { ...c, id, at: old ? old.at : Date.now(), updatedAt: Date.now() }].sort((x, y) => x.id < y.id ? -1 : 1); ptKeep(); PTD = null; ptDraftDrop('ci');
+      PT.checks = [...PT.checks.filter(x => x.id !== id), { ...c, id, at: old ? old.at : Date.now(), updatedAt: Date.now() }].sort((x, y) => x.id < y.id ? -1 : 1); ptKeep(); if (PTD === D0) PTD = null; ptDraftDrop('ci');
       if (c.nextDays > 0) syncWeeklyGoal(c.nextDays, 'ci');
       toast(r === 'queued' ? 'Phone me save hua, net aate hi chala jayega' : old ? 'Check-in save ho gaya ✓' : 'Check-in Abhinav ko chala gaya ✓');
     }
-    if (!noNav && tab === 'pt' && PTSUB(sub)) history.back();
+    if (!noNav && tab === 'pt' && sub === sub0 && PTSUB(sub)) history.back();
     return true;
   } catch (x) {
     if (LOGN !== n0) return false;
+    hold.forEach(e => { e.inert = false; });
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = txt; }
     toast(x && x.code === 'permission-denied' ? 'Save nahi hua: PT abhi chalu nahi hai ya plan khatam hai. Abhinav se baat karo.' : 'Save nahi hua. Internet check karke dobara try karo.', 'bad');
     return false;

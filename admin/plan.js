@@ -3,9 +3,9 @@
    the reasons in words, what the coach has to look at himself, and the report for the client. Same input, same plan: nothing here is random.
    frame() decides (days, body parts, sets, cardio, runs), makePlan() fills it with exercises, checkPlan() looks at any plan (also one changed by hand) against the frame.
    The rules and where their numbers come from are in HANDOFF.md, section 0c ("The planner"). The diet is in diet.js. */
-import { tr } from './lang.js?v=29967823';
-import * as K from './coach.js?v=29967823';
-import * as RC from './race.js?v=29967823';
+import { tr } from './lang.js?v=29967882';
+import * as K from './coach.js?v=29967882';
+import * as RC from './race.js?v=29967882';
 const { DAY, PTL, k1 } = K;
 export const has = (L, x) => (L || []).includes(x), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r5 = v => Math.round(v * 2) / 2;
@@ -15,21 +15,30 @@ export const RULES = 4;
 
 /* ================= the client's limits ================= */
 /* body parts named in the client's own words (injury note, pain in a check-in), English and Hinglish */
-const SAID = { knee: /knee|ghutn|घुटन/i, back: /lower back|back ?pain|\bback\b|kamar|slip.?dis[ck]|sciatica|कमर/i, shoulder: /shoulder|kandh|rotator|कंध/i, neck: /\bneck|gardan|cervical|गर्दन/i, ankle: /ankle|takhn|टखन|\bshins?\b|pindli|\bcalf|\bcalves|achilles|\bheel|\bedi\b|plantar|\bfoot\b|पिंडली|एड़ी/i, thigh: /hamstring|\bthigh|jaa?ngh|\bquads?\b|groin|जांघ/i, wrist: /wrist|kalai|कलाई/i, hip: /\bhips?\b|kul+h|कूल्ह/i, elbow: /elbow|kohni|कोहनी/i };
-export const partsSaid = t => Object.keys(SAID).filter(k => SAID[k].test(String(t || '')));
+const SAID = { knee: /knee|ghutn|\bacl\b|meniscus|घुटन/i, back: /lower back|back ?pain|\bback\b|kamm?[ae]?r\b|\bpee?th\b|\bl[345]\b|spine|slip.?dis[ck]|sciatica|कमर|पीठ/i, shoulder: /shoulder|kandh|rotator|कंध/i, neck: /\bneck|gardan|cervical|गर्दन/i, ankle: /ankle|takhn|टखन|\bshins?\b|pindli|\bcalf|\bcalves|achilles|\bheel|\bedi\b|plantar|\bfoot\b|पिंडली|एड़ी/i, thigh: /hamstring|\bthigh|jaa?ngh|\bquads?\b|groin|जांघ/i, wrist: /wrist|kalai|कलाई/i, hip: /\bhips?\b|kul+h|कूल्ह/i, elbow: /elbow|k[ou]hni|कोहनी/i };
+/* "the pain came back" and "back squat" are not about the back */
+export const partsSaid = t => { const s = String(t || '').replace(/\b(came|come|comes|coming|went|go|going|got|get|is|back to) back\b/gi, ' ').replace(/\bback (squat|to)/gi, ' $1'); return Object.keys(SAID).filter(k => SAID[k].test(s)); };
 export const partName = p => PTL.inj[p] || { elbow: 'Elbow', thigh: 'Thigh' }[p] || p;
 /* pain in one of these: running stays short and easy */
 const LEGS = ['knee', 'ankle', 'hip', 'back', 'thigh'], legPain = lim => lim.parts.some(p => LEGS.includes(p));
 /* words that need a doctor, not a plan. "nahi" right after them means he does not have it */
-const ALARM = /(seene|chhati|chhaati|chest) ?(me|mein|m)? ?(dard|pain|bhari|tight|jalan)|chakk?ar\b|dizz|\bfaint|behosh|(saans|sans) (nahi|lene|phoolti|phulti|phool rahi|ruk)|breathless|short(ness)? of breath|palpitat|dhadkan|सीने|चक्कर|बेहोश/i, NOT = /^[^.,;\n]{0,14}\b(nahi|nhi|no|not|nahin)\b/i;
-export const alarmSaid = t => { const s = String(t || ''), m = ALARM.exec(s); return !!m && !NOT.test(s.slice(m.index + m[0].length)); };
+const ALARM = /(see?ne|chh?aa?ti|chest) ?(me(in)?|m)? ?(halk[ai] |thod[ai] |bahut |tez |ajeeb )?(dard|pain|bhari|tight|jalan)|chakk?ar\b|dizz|\bfaint|behosh|(saans|sans) (nahi|lene|phool|phul|ruk)|breathless|short(ness)? of breath|palpitat|dhadkan|heart attack|सीने|छाती|चक्कर|बेहोश|(साँस|सांस) (नहीं|फूल|लेने|रुक)/gi, NOT = /^[^.,;\n]{0,14}\b(nahi|nhi|no|not|nahin)\b|^[^.,;\n]{0,14}(नहीं|नही)/i, NOT0 = /\b(no|not|without|bina|never|koi)\s+$/i;
+/* every place that names it is looked at: "seene me dard nahi, par chakkar aata hai" is an alarm */
+export const alarmSaid = t => { const s = String(t || ''); return [...s.matchAll(ALARM)].some(m => { const after = s.slice(m.index + m[0].length); return !(NOT.test(after) || NOT0.test(s.slice(0, m.index)) && !/^[^.,;\n]{0,14}\b(hai|hota|hoti|hua|tha|thi)\b/i.test(after)); }); };
 /* weekdays in the client's words, 0 = Monday */
-const WD = [/\bmon(day)?s?\b|\bsom(v|w)a+r\b|सोमवार/i, /\btue(s|sday)?s?\b|\bmangal((v|w)a+r)?\b|मंगल/i, /\bwed(nesday)?s?\b|\bbudh((v|w)a+r)?\b|बुध/i, /\bthu(r|rs|rsday)?s?\b|\b(guru|veer|vir|brihaspati)(v|w)a+r\b|गुरुवार/i, /\bfri(day)?s?\b|\bshukra?((v|w)a+r)?\b|शुक्र/i, /\bsat(urday)?s?\b|\bshani((v|w)a+r)?\b|शनि/i, /\bsun(day)?s?\b|\b(ravi(v|w)a+r|it(v|w)a+r)\b|रविवार|इतवार/i];
-export const daysSaid = t => WD.map((r, k) => r.test(String(t || '')) ? k : -1).filter(k => k >= 0);
+const WD = [/\bmon(day)?s?\b|\bsom((v|w)a+r)?\b|सोमवार/i, /\btue(s|sday)?s?\b|\bmangal((v|w)a+r)?\b|मंगल/i, /\bwed(nesday)?s?\b|\bbudh((v|w)a+r)?\b|बुध/i, /\bthu(r|rs|rsday)?s?\b|\b(guru|veer|vir|brihaspati)(v|w)a+r\b|गुरुवार/i, /\bfri(day)?s?\b|\bshukra?((v|w)a+r)?\b|शुक्र/i, /\bsat(urday)?s?\b|\bshani((v|w)a+r)?\b|शनि/i, /\bsun(day)?s?\b|\b(ravi(v|w)a+r|it(v|w)a+r)\b|रविवार|इतवार/i];
+/* also "weekend", and "Monday to Wednesday" / "mon-wed" / "Friday se Sunday" with the days between */
+export function daysSaid(t) {
+  const s = String(t || ''), D = new Set(), at = WD.flatMap((r, k) => [...s.matchAll(new RegExp(r.source, 'gi'))].map(m => ({ k, i: m.index, e: m.index + m[0].length }))).sort((x, y) => x.i - y.i); at.forEach((x, n) => { D.add(x.k); const y = at[n + 1]; if (y && /^\s*(to|se|till|until|-|–)\s*$/i.test(s.slice(x.e, y.i))) for (let k = x.k; k !== y.k; k = (k + 1) % 7) D.add(k); });
+  if (/week ?-?ends?\b/i.test(s)) { D.add(5); D.add(6); } if (/week ?-?days?\b/i.test(s)) [0, 1, 2, 3, 4].forEach(k => D.add(k)); return [...D].sort(); }
 /* "Wednesday busy hoon" → that day stays free. "Sirf Monday aur Friday" → all the others do */
 export function busyDays(t) {
-  const out = new Set(); String(t || '').split(/[.;\n]|\b(?:but|lekin|baaki)\b/i).flatMap(s => /\b(free|available|kar sakt|aa sakt)/i.test(s) ? s.split(',') : [s]).forEach(s => { const D = daysSaid(s); if (!D.length) return;
-    if (/busy|nahi|nhi|not|can.?t|cannot|off\b|chhutti|chutti|travel|shaadi|shadi|wedding|function|exam|bahar|leave|skip|trip|kaam|meeting|duty/i.test(s)) D.forEach(k => out.add(k)); else if (/sirf|only|\bhi\b/i.test(s)) [0, 1, 2, 3, 4, 5, 6].forEach(k => { if (!D.includes(k)) out.add(k); }); }); return [...out].sort();
+  const out = new Set(), ALL = [0, 1, 2, 3, 4, 5, 6], NO = /busy|nahi|nhi|\bnot?\b|can.?t|cannot|off\b|band\b|chhutti|chutti|holiday|travel|shaadi|shadi|wedding|function|exam|bahar|leave|skip|trip|kaam|meeting|duty/i, YES = /\b(free|available|khaali|(kar|aa) sakt)/i;
+  String(t || '').split(/[.;\n]|\b(?:but|lekin|baaki)\b/i).flatMap(s => YES.test(s) ? s.split(',') : [s]).forEach(s => { const D = daysSaid(s), rest = ALL.filter(k => !D.includes(k)); if (!D.length) return;
+    /* "Tuesday ke alawa sab din free": Tuesday is the busy one. "Tuesday ke alawa busy": all the others are */
+    if (/alawa|alava|except|chh?od ?(ke|kar)|siva+y|siwa/i.test(s)) return (/busy|nahi|nhi|\bnot?\b|can.?t|travel/i.test(s) ? rest : D).forEach(k => out.add(k));
+    if (YES.test(s) && !/busy|nahi|nhi|\bnot?\b|can.?t|cannot/i.test(s)) { if (/sirf|only|\bhi\b/i.test(s)) rest.forEach(k => out.add(k)); return; }   /* "Sunday chhutti hai, aa sakta hoon" is a free day */
+    if (NO.test(s)) D.forEach(k => out.add(k)); else if (/sirf|only|\bhi\b/i.test(s)) rest.forEach(k => out.add(k)); }); return [...out].sort();
 }
 /* exercises left out for a painful part. The coach can still add one by hand. */
 const HURT = {
@@ -143,7 +152,7 @@ function cardioOf(f) {
   const room = min >= 90 ? 25 : min >= 75 ? 20 : min >= 60 ? 15 : min >= 45 ? 10 : 0; let after = a.setup === 'gym' && gymDays.length && runs < 2 && (goal >= 60 && !grow || want === 'more' || lose) ? Math.min(room, Math.max(8, Math.round((goal - runMin) / gymDays.length / 5) * 5)) : 0;
   if (after > 0) { o.min = after; [o.name, o.alt] = legs || lim.bmi >= 32 ? has(lim.parts, 'knee') || has(lim.parts, 'ankle') ? ['Stationary Bike (minutes)', 'Elliptical (minutes)'] : ['Elliptical (minutes)', 'Stationary Bike (minutes)'] : has(lim.parts, 'back') ? ['Treadmill Walk', 'Elliptical (minutes)'] : ['Incline Treadmill Walk', 'Stationary Bike (minutes)']; }
   /* hybrid with one day only: the running comes after the weights, on the treadmill */
-  if (train === 'both' && !runs && gymDays.length && a.setup === 'gym' && !legs && f.mode !== 'walk') { o.name = 'Treadmill Run'; o.alt = 'Incline Treadmill Walk'; o.min = after = Math.max(after, min >= 45 ? 15 : 10); }
+  if (train === 'both' && !runs && !f.rest && gymDays.length && a.setup === 'gym' && !legs && f.mode !== 'walk') { o.name = 'Treadmill Run'; o.alt = 'Incline Treadmill Walk'; o.min = after = Math.max(after, min >= 45 ? 15 : 10); }
   const left = goal - runMin - after * gymDays.length; o.walks = clamp(Math.ceil(left / 30), left > 10 ? 1 : 0, Math.max(1, rest - (f.n < 6 ? 1 : 0))); if (rest < 1) o.walks = 0; o.walk = o.walks ? clamp(Math.round(left / o.walks / 5) * 5, 20, 45) : 0;
   o.week = after * gymDays.length + o.walk * o.walks; o.goal = goal;
   const kind = o.name.replace(/ \(.*\)/, ''), w = o.walk ? tr('{0} rest din {1} min walk', o.walks, o.walk) : '';
@@ -209,7 +218,7 @@ export function frame(a0, o = {}) {
   parts.forEach((L, k) => { if (L.some(p => p !== 'Core')) return; const was = parts[k - 1] || [], x = ['Legs', 'Chest', 'Back', 'Shoulders'].find(p => can(p) && !was.includes(p)); parts[k] = x ? [x, 'Core'] : ['Core']; });
   const focus = [...new Set(dir.focus.map(p => p === 'Glutes' ? 'Legs' : p))].filter(can);
   /* the coach's focus: first on its day, and once more in the week where it fits */
-  focus.forEach(p => { const at = parts.map((x, k) => x.includes(p) ? k : -1).filter(k => k >= 0); if (!['Core', 'Biceps', 'Triceps'].includes(p)) at.forEach(k => { parts[k] = [p, ...parts[k].filter(x => x !== p)]; }); if (gymN > 1 && at.length < 2) { const L = parts.map((x, k) => [k, at.length ? Math.min(...at.map(y => Math.abs(y - k))) : 9, x.length]).filter(x => !at.includes(x[0]) && x[2] < 5).sort((x, y) => (y[1] > 1) - (x[1] > 1) || x[2] - y[2])[0]; if (L) parts[L[0]] = [...parts[L[0]], p]; } });
+  focus.forEach(p => { const at = parts.map((x, k) => x.includes(p) ? k : -1).filter(k => k >= 0); if (!['Core', 'Biceps', 'Triceps'].includes(p)) at.forEach(k => { parts[k] = [p, ...parts[k].filter(x => x !== p)]; }); if (gymN > 1 && at.length < 2) { const L = parts.map((x, k) => [k, at.length ? Math.min(...at.map(y => Math.abs(y - k))) : 9, x.length]).filter(x => !at.includes(x[0]) && x[2] < 5).sort((x, y) => (y[1] > 1) - (x[1] > 1) || x[2] - y[2])[0]; if (L) { parts[L[0]] = [...parts[L[0]], p]; /* never the same parts as the day next to it: one of the others goes */ const twin = [parts[L[0] - 1], parts[L[0] + 1]].some(x => x && x.length === parts[L[0]].length && x.every(q => parts[L[0]].includes(q))), y = twin && parts[L[0]].filter(q => q !== p && q !== 'Core').pop(); if (y) { const k = parts[L[0]].filter(q => q !== y); parts[L[0]] = [...k.filter(q => q !== 'Core'), ...k.filter(q => q === 'Core')]; } } } });
   const times = {}; parts.flat().forEach(p => { times[p] = (times[p] || 0) + 1; });
   const f = { a, dir, lim, avail, n, train, bal, goals, way, lv, min, pool, names, weekNo, block: Math.floor((weekNo - 1) / 6), light, tired, first, simple, split, focus, glute: has(dir.focus, 'Glutes'), start, fresh, bare, easyRun: pool.every(r => !/^(Tempo|Intervals)/.test(r.name)), marathon: to ? to.km >= 15 : goals.includes('marathon'), target, slow, off, busy: busyDays(fresh && fresh.nextNote), back, away, miss, did, noSleep, low, easy, drop, upLv, hit: a.hit, run: train === 'gym' ? null : runBase(W, a, lim, back ? .8 : miss || low || tired || fresh && fresh.feedback === 'hard' ? 1 : 1.1) };
   f.per = !f.run ? 7.5 : f.run.pace ? f.run.pace / 60 * 1.05 : { beginner: 8, intermediate: 6.75, advanced: 5.75 }[a.runLevel || a.level] || 8;
@@ -321,6 +330,8 @@ export function makePlan(f, o = {}) {
       /* the coach's own additions that fit no slot take the last place */
       const own = keep[p] && [...keep[p]].find(n => !MOVES[p].some(s => inSlot(s, n)) && !today.has(n) && !week.has(n)); if (own && got.length > 1) { const x = got.pop(); today.delete(x[0].name); add(by.get(own), null); }
         if (p === 'Legs' && got.length > 1 && /frog/i.test(got[0][0].name)) got.push(got.shift());
+      /* a small one (kickback, abduction) never stands before the first big one */
+      if (p === 'Legs' && got.length > 1 && !COMPOUND.test(got[0][0].name) && !/bridge|pull-through/i.test(got[0][0].name)) { const i = got.findIndex(x => COMPOUND.test(x[0].name) && !SMALL.test(x[0].name)); if (i > 0) got.unshift(got.splice(i, 1)[0]); }
     if (p !== 'Legs') got.sort((x, y) => (COMPOUND.test(y[0].name) && !SMALL.test(y[0].name)) - (COMPOUND.test(x[0].name) && !SMALL.test(x[0].name)));
       if (!got.length) return; const base = Math.floor(S / got.length), over = S - base * got.length, cap = two ? 4 : 5; got.forEach(([r, s], i) => Q.push({ p, i, x: item(r, clamp(base + (i < over ? 1 : 0), 2, cap), s, !i && d.parts.indexOf(p) < 2 && !two) })); });
     D.items = f.split === 'mix' ? [0, 1].flatMap(k => Q.filter(q => (q.i > 0 ? 1 : 0) === k && !['Biceps', 'Triceps', 'Core'].includes(q.p))).concat(Q.filter(q => ['Biceps', 'Triceps'].includes(q.p)), Q.filter(q => q.p === 'Core')).map(q => q.x) : Q.map(q => q.x);
@@ -434,7 +445,7 @@ export function checkPlan(v, s, only) {
     const names = p => gym.filter(q => q.r && q.r.muscle === p).map(q => q.r.name), canDo = (p, g) => s.pool.some(r => r.muscle === p && GROUP[g].test(r.name));
     [['Legs', 'knee', 'squat / leg press'], ['Legs', 'hip', 'hamstring / glute'], ['Back', 'vert', 'pulldown / pull-up'], ['Back', 'row', 'row']].forEach(([p, g, t]) => { const L = names(p); if (L.length > 1 && canDo(p, g) && !L.some(n => GROUP[g].test(n))) add('{0}: {1} me {2} wali koi exercise nahi hai.', D(d.d), p, t); }); });
   /* a hybrid week has both, and two days next to each other are never the same workout */
-  if (s.train === 'both' && s.n > 1 && !s.rest && !on.some(d => RC.isRaceDay(d.name))) { if (!runs) must('Hybrid client hai, par plan me running ka ek bhi din nahi hai.'); if (runs >= on.length) must('Hybrid client hai, par plan me gym ka ek bhi din nahi hai.'); }
+  if (s.train === 'both' && s.n > 1 && !s.rest && !on.some(d => RC.isRaceDay(d.name))) { /* the week before a race can be without the gym by the frame itself */ if (!runs) must('Hybrid client hai, par plan me running ka ek bhi din nahi hai.'); if (runs >= on.length && s.days.some(d => d.k === 'gym')) must('Hybrid client hai, par plan me gym ka ek bhi din nahi hai.'); }
   on.forEach((d, i) => { const x = on[i + 1]; if (!x || x.d !== d.d + 1) return; const A = new Set(d.items.map(q => q.ex || q.name)), B = new Set(x.items.map(q => q.ex || q.name)), both = [...A].filter(q => B.has(q)).length, tag = q => String(q.name || '').toLowerCase().split('+').map(t => t.trim()).filter(Boolean).sort().join('+');
     if (tag(d) && tag(d) === tag(x) || both >= Math.max(A.size, B.size) * (s.bare ? 1 : .7) && !(A.size === 1 && B.size === 1 && d.name !== x.name)) must('{0} aur {1} ka workout ek jaisa hai. Lagatar do din alag rakho.', D(d.d), D(x.d)); });
   const wantRuns = s.days.filter(d => d.k === 'run').length; if (runs !== wantRuns) add('Running ke {0} din chahiye, isme {1} hain.', wantRuns, runs);

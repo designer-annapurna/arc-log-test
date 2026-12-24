@@ -1,14 +1,14 @@
 /* Arc Admin: one way from the client's form to the sent plan, and the plans the app makes by itself.
    dirPage: 1 the client's form, read by the app, 2 the direction for training, 3 for the diet (everything starts on Auto), 4 both plans on one page: check, then send. The step is remembered per client.
    buildTrain / buildDiet: drafts from the forms, the direction and the check-ins. madeBox: why the plan is like this and what to look at. */
-import * as K from './coach.js?v=29967823';
-import * as S from './data.js?v=29967823';
-import * as T from './plan.js?v=29967823';
-import * as F from './diet.js?v=29967823';
-import { $, ic, R, go, swap, mark, back, leave, rewind, sheet, toast, busy } from './ui.js?v=29967823';
-import { tr } from './lang.js?v=29967823';
-import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29967823';
-import { withData, noForm, putDrafts, waiting, sendAll, autoTrain, autoDiet, dietNews, ways, dietForm, asmtForm } from './coachpages.js?v=29967823';
+import * as K from './coach.js?v=29967882';
+import * as S from './data.js?v=29967882';
+import * as T from './plan.js?v=29967882';
+import * as F from './diet.js?v=29967882';
+import { $, ic, R, go, swap, mark, back, leave, rewind, sheet, toast, busy } from './ui.js?v=29967882';
+import { tr } from './lang.js?v=29967882';
+import { page, bar, head, row, dl, thumb, exFind } from './admin.js?v=29967882';
+import { withData, noForm, putDrafts, waiting, sendAll, autoTrain, autoDiet, dietNews, ways, dietForm, asmtForm } from './coachpages.js?v=29967882';
 const { ls, why } = S, { esc, k1, PTL, DAY } = K, JP = o => JSON.parse(JSON.stringify(o)), ymdMs = s => new Date(s + 'T00:00:00').getTime();
 
 /* ---------- drafts ---------- */
@@ -115,7 +115,7 @@ function show(c, ctx) {
 /* the client's two forms over the page: what the coach has filled stays as it is */
 const fullForm = (c, X) => sheet(`<h2>${tr('Client ka form')}</h2><h2 class="sh">Assessment</h2>${asmtForm(c)}<h2 class="sh">Diet form</h2>${X.form ? dietForm(X.form) : `<p class="note">${tr('Abhi nahi bhara.')}</p>`}`, { cls: 'tall' });
 async function make(c, ctx, d) {
-  const dir = { ...JP(d), race: d.race && typeof d.race === 'object' ? K.knownRace(d.race) || 'auto' : d.race, kcal: K.ownKcal(d) || 'auto', note: d.note.trim().slice(0, 500), at: K.now() }, was = T.dirOf(c); try { await S.saveNote(c, { dir }); } catch (x) { toast(why(x), true); return; } forgetDir(c);
+  const dir = { ...JP(d), race: d.race && typeof d.race === 'object' ? K.knownRace(d.race) || 'auto' : d.race, kcal: K.ownKcal(d) || 'auto', note: d.note.trim().slice(0, 500), at: K.now() }, was = T.dirOf(c); const hold = [...$('view').children]; hold.forEach(e => { e.inert = true; });   /* a slow save: what he taps now would be lost */ try { await S.saveNote(c, { dir }); } catch (x) { toast(why(x), true); return; } finally { hold.forEach(e => { e.inert = false; }); } forgetDir(c);
   if (R.id !== c.id || R.s !== 'dir') return;   /* he went to another page while it was saving (slow net): nothing may open over that one. The plan pages make the drafts themselves */
   const due = planDue(ctx.cur, ctx.L), tp = due ? buildTrain(c, ctx) : null, X = ctx.X, dp = !c.note.skipDiet && (!X.cur || dirDiet(c.pt.a, dir, was)) ? buildDiet(c, X, ctx.L) : null, put = tp && tp.f.n > 0 ? tp : null; await putDrafts(c, { tp: put, cur: ctx.cur, dp: dp && dp.v ? dp : null, X }); rewind(R.b || 0, { p: 'client', id: c.id, s: 'dir', done: 1 }, 1);
 }

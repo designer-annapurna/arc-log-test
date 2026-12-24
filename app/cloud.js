@@ -75,14 +75,14 @@ addEventListener('online', () => { sendN = 0; if (isDirty()) sendNow(); });
    phone coming back online wiped the plans and the running workout made on the new one.
    - no answer: nothing is queued. The change is safe on the phone (arclog_dirty_<uid>) and is sent again by itself.
    - somebody else changed the account: read it again, bring both copies together (mergeCopies), send the difference. */
-let sendN = 0, sendT = null, again = false;
+let sendN = 0, sendT = null, again = false, dying = false;   /* dying: this account is being deleted, nothing may go up any more */
 const sendNow = () => { clearTimeout(timer); clearTimeout(sendT); timer = sendT = null; push(); };
 const sendSoon = () => { clearTimeout(sendT); sendT = setTimeout(push, [4000, 8000, 15000, 30000, 60000][Math.min(sendN++, 4)]); };
 const inTime = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('slow'), { code: 'unavailable' })), ms))]);
 
 async function push() {
   timer = null;
-  const S = App.getS(); if (!S || !uidNow || !loaded || App.accMode() !== 'full') return;   /* v151: nothing goes up before the account's copy was read */
+  const S = App.getS(); if (dying || !S || !uidNow || !loaded || App.accMode() !== 'full') return;   /* v151: nothing goes up before the account's copy was read */
   if (pending) { again = true; return; }                                                    /* one save at a time, the next one takes everything that changed since */
   const uid = uidNow, mine = synced, ops = [], at = lsGet(DIRTYK(uid)), m = metaKey(S), ver = Math.max(Date.now(), (mine.ver || 0) + 1);
   if (m !== mine.meta) ops.push(['set', doc(db, 'users', uid), { ...JSON.parse(metaOf(S)), ck: ckAll(S), updated: ver }, () => { mine.meta = m; mine.ver = ver; }]);
@@ -98,6 +98,7 @@ async function push() {
   pending++; again = false; showStatus(); let bad = null;
   try {
     for (let i = 0; i < ops.length; i += 20) {
+      if (dying) throw Object.assign(new Error('deleting'), { code: 'unavailable' });
       const part = ops.slice(i, i + 20), first = i === 0 && part[0][1].path === doc(db, 'users', uid).path;
       await inTime(runTransaction(db, async t => {
         if (first) { const d = await t.get(part[0][1]), now = d.exists() ? +d.data().updated || 0 : null; if (now !== mine.ver) throw Object.assign(new Error('changed elsewhere'), { code: 'arc-changed' }); }
@@ -365,15 +366,14 @@ const soon = (p, ms = 7000) => Promise.race([p, new Promise(r => setTimeout(() =
 const ptUser = () => { const u = auth.currentUser; if (!u) throw Object.assign(new Error('no user'), { code: 'no-user' }); return u; };
 window.cloudPT = {
   async get() {
-    const u = ptUser(), [d, cs, rp] = await Promise.all([getDoc(doc(db, 'pt', u.uid)), getDocs(collection(db, 'pt', u.uid, 'checkins')),
-      getDocs(collection(db, 'pt', u.uid, 'reports')).catch(() => null)]);   // reports: written by the admin (null if the rules don't allow it yet)
-    const pl = await getDoc(doc(db, 'pt', u.uid, 'plan', 'current')).catch(() => null);   // training plan from the coach (null: none, or rules not published yet)
+    /* everything is asked for at once: one after the other a weak net took four times as long to show a new plan */
     /* diet (v96): the coach's plan, the client's diet form, and meal ticks of the last 21 days (null: rules not published yet) */
     const from = (t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`)(new Date(Date.now() - 21 * 864e5));
-    const [dc, df, dl] = await Promise.all([getDoc(doc(db, 'pt', u.uid, 'diet', 'current')).catch(() => null), getDoc(doc(db, 'pt', u.uid, 'diet', 'form')).catch(() => null),
-      getDocs(query(collection(db, 'pt', u.uid, 'dlog'), where(documentId(), '>=', from))).catch(() => null)]);
-    /* v98: coach notes on workouts, monthly body measurements (null: rules not published yet) */
-    const [cn, ms] = await Promise.all([getDocs(collection(db, 'pt', u.uid, 'cnotes')).catch(() => null), getDocs(collection(db, 'pt', u.uid, 'meas')).catch(() => null)]);
+    const u = ptUser(), of = (...p) => collection(db, 'pt', u.uid, ...p), one = (...p) => doc(db, 'pt', u.uid, ...p), no = () => null;
+    const [d, cs, rp, pl, dc, df, dl, cn, ms] = await Promise.all([getDoc(one()), getDocs(of('checkins')), getDocs(of('reports')).catch(no),   // reports: written by the admin (null if the rules don't allow it yet)
+      getDoc(one('plan', 'current')).catch(no),   // training plan from the coach (null: none, or rules not published yet)
+      getDoc(one('diet', 'current')).catch(no), getDoc(one('diet', 'form')).catch(no), getDocs(query(of('dlog'), where(documentId(), '>=', from))).catch(no),
+      getDocs(of('cnotes')).catch(no), getDocs(of('meas')).catch(no)]);   // v98: coach notes on workouts, monthly body measurements
     const x = d.exists() ? d.data() : null;
     return { doc: x ? { a: x.a || null, submittedAt: msOf(x.submittedAt), updatedAt: msOf(x.updatedAt), requestAt: msOf(x.requestAt), requestNote: x.requestNote || '',
         welcome: x.welcome && x.welcome.text ? { text: String(x.welcome.text).slice(0, 1500), textEn: x.welcome.textEn ? String(x.welcome.textEn).slice(0, 1500) : '', at: msOf(x.welcome.at) } : null } : null,
@@ -471,16 +471,20 @@ window.cloudDelete = () => {
       try {
         if (viaPw) await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, pw));
         else await reauthenticateWithPopup(u, google);
+        /* a save that is on its way must land first: it would write its workout back after the delete, and that would stay on the server for ever */
+        dying = true; clearTimeout(timer); clearTimeout(sendT); timer = sendT = null; for (let i = 0; i < 130 && pending; i++) await new Promise(r => setTimeout(r, 200));
         const uid = u.uid, refs = [doc(db, 'users', uid)];
-        for (const c of ['workouts', 'runs']) (await getDocs(collection(db, 'users', uid, c))).forEach(d => refs.push(d.ref));
-        (await getDocs(collection(db, 'pt', uid, 'checkins'))).forEach(d => refs.push(d.ref)); try { (await getDocs(collection(db, 'pt', uid, 'reports'))).forEach(d => refs.push(d.ref)); } catch (x) { } for (const sc of ['plan', 'diet', 'dlog', 'cnotes', 'meas']) try { (await getDocs(collection(db, 'pt', uid, sc))).forEach(d => refs.push(d.ref)); } catch (x) { } refs.push(doc(db, 'pt', uid));   /* PT form and check-ins go too */
+        /* all lists at once: on a weak net one after the other took half a minute. The first three must be read, the others may be closed by the rules */
+        const all = await Promise.all([['users', uid, 'workouts'], ['users', uid, 'runs'], ['pt', uid, 'checkins'], ...['reports', 'plan', 'diet', 'dlog', 'cnotes', 'meas'].map(c => ['pt', uid, c])].map((q, n) => getDocs(collection(db, ...q)).catch(x => { if (n < 3) throw x; return []; })));
+        all.forEach(q => q.forEach(d => refs.push(d.ref))); refs.push(doc(db, 'pt', uid));   /* PT form and check-ins go too */
         for (let i = 0; i < refs.length; i += 400) { const b = writeBatch(db); refs.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); }
         uidNow = null; clearTimeout(timer); timer = null; if (accUnsub) { accUnsub(); accUnsub = null; }
         /* leave a note for the admin: details and plan stay in access/{uid}, shown under Deleted */
         try { await updateDoc(doc(db, 'access', uid), { status: 'deleted', deletedAt: serverTimestamp(), deletedBy: 'self' }); } catch (x) { }
         try { localStorage.removeItem('arclog_v1_' + uid); localStorage.removeItem(SID(uid)); localStorage.removeItem('arclog_acc_' + uid); localStorage.removeItem('arclog_pending_profile'); localStorage.removeItem('arclog_pt_' + uid); localStorage.removeItem('arclog_dl_' + uid); localStorage.removeItem('arclog_sync_' + uid); localStorage.removeItem('arclog_dirty_' + uid); } catch (x) { }
         await deleteUser(u); close(); App.toast('Account aur data delete ho gaya');
-      } catch (x) { a.disabled = false; err.textContent = msg(x); }
+        dying = false;
+      } catch (x) { a.disabled = false; err.textContent = msg(x); if (dying) { dying = false; if (isDirty()) sendNow(); } }   /* not deleted: go on saving */
     });
   setTimeout(() => $('delPw') && $('delPw').focus(), 50);
 };
