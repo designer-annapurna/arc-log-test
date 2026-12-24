@@ -2785,14 +2785,7 @@ function shareRoutine(r) {
         } catch (x) { msg.style.color = 'var(--bad)'; msg.textContent = navigator.onLine ? 'Link nahi bana. Dobara try karo.' : 'Link banane ke liye internet chahiye.'; }
         a.disabled = false; }
       if (a.dataset.a === 'img') {
-        if (r.log) { close(); setTimeout(() => storyOverlayStudio(r), 40); return; }
-        a.disabled = true; msg.textContent = 'Image ban rahi hai…';
-        try { const blob = await storyImage(r); msg.textContent = '';
-          const file = new File([blob], (r.name || 'workout').replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '-arc-log.png', { type: 'image/png' });
-          if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: r.name }).catch(() => { });
-          else { const u = URL.createObjectURL(blob), aa = document.createElement('a'); aa.href = u; aa.download = file.name; aa.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); msg.style.color = 'var(--ok)'; msg.textContent = 'Image download ho gayi.'; }
-        } catch (x) { msg.style.color = 'var(--bad)'; msg.textContent = 'Image nahi bani. Dobara try karo.'; }
-        a.disabled = false; } });
+        close(); setTimeout(() => storyOverlayStudio(r), 40); } });
 }
 async function shareLink(r) {
   const p = sharePayload(r), key = JSON.stringify(p);
@@ -2805,49 +2798,6 @@ async function shareOut(data, onCopied) {
   if (navigator.share) { try { await navigator.share(data); return; } catch (x) { if (x && x.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(data.url); } catch (x) { const t = document.createElement('textarea'); t.value = data.url; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
   onCopied && onCopied();
-}
-/* 1080×1920 story picture drawn on a canvas */
-async function storyImage(r) {
-  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-  try { await document.fonts.load('80px Anton'); await document.fonts.load('600 40px "Fira Sans"'); } catch (x) { }
-  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0c0d10'); bg.addColorStop(1, '#141820'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  const glow = (x, y, rad, col) => { const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
-  glow(120, 180, 700, 'rgba(142,241,74,.20)'); glow(1000, 900, 700, 'rgba(56,214,255,.14)');
-  const rr = (x, y, w, h, rad) => { g.beginPath(); g.moveTo(x + rad, y); g.arcTo(x + w, y, x + w, y + h, rad); g.arcTo(x + w, y + h, x, y + h, rad); g.arcTo(x, y + h, x, y, rad); g.arcTo(x, y, x + w, y, rad); g.closePath(); };
-  g.textBaseline = 'alphabetic';
-  g.font = '64px Anton, Impact, sans-serif'; g.fillStyle = '#fff'; g.fillText('ARC', 80, 170); const aw = g.measureText('ARC ').width; g.fillStyle = '#8ef14a'; g.fillText('LOG', 80 + aw, 170);
-  const lg = r.log, lgDate = lg ? new Date(lg.start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  g.font = '600 34px "Fira Sans", sans-serif'; g.fillStyle = '#9aa1ad'; g.fillText(lg ? L('WORKOUT HO GAYA', 'WORKOUT DONE') + ' · ' + lgDate.toUpperCase() : L('MERA WORKOUT', 'MY WORKOUT'), 80, 270);
-  const name = (r.name || 'Workout').toUpperCase(); let fs = 120; g.font = `${fs}px Anton, Impact, sans-serif`;
-  while (g.measureText(name).width > W - 160 && fs > 64) { fs -= 6; g.font = `${fs}px Anton, Impact, sans-serif`; }
-  g.fillStyle = '#fff'; g.fillText(name, 80, 270 + fs + 10);
-  const ex = r.items.map(it => ({ e: exById(it.ex), sets: it.sets })), sets = r.items.reduce((a, it) => a + (+it.sets || 0), 0);
-  g.font = '600 36px "Fira Sans", sans-serif'; g.fillStyle = '#8ef14a'; g.fillText(lg ? `${fmtDur((lg.end - lg.start) / 1000)} · ${sets} sets${volOf(lg) ? ` · ${kg(volOf(lg))} kg` : ''}` : `${ex.length} exercises · ${sets} sets`, 80, 270 + fs + 80);
-  const top = 270 + fs + 140, maxRows = 9, rows = ex.slice(0, maxRows), rowH = Math.min(170, Math.floor((1600 - top) / Math.max(rows.length + (ex.length > maxRows ? 1 : 0), 1)));
-  const loadImg = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
-  for (let k = 0; k < rows.length; k++) {
-    const y = top + k * rowH, { e, sets: n } = rows[k];
-    rr(80, y, W - 160, rowH - 16, 26); g.fillStyle = 'rgba(255,255,255,.05)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 2; g.stroke();
-    const ts = rowH - 40, tx = 100, ty = y + 12;
-    const ph = window.exPhoto && exPhoto(e); let im = null;
-    if (ph) im = await loadImg(ph);
-    else if (window.exImg) im = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(exImg(e).replace('<svg ', '<svg width="240" height="180" ')));
-    rr(tx, ty, ts * 1.25, ts, 18); g.fillStyle = ph ? '#fff' : '#1b1e24'; g.fill();
-    if (im) { g.save(); rr(tx, ty, ts * 1.25, ts, 18); g.clip(); const sc = Math.min(ts * 1.25 / im.width, ts / im.height), iw = im.width * sc, ih = im.height * sc; g.drawImage(im, tx + (ts * 1.25 - iw) / 2, ty + (ts - ih) / 2, iw, ih); g.restore(); }
-    let t = e.name; g.font = '600 38px "Fira Sans", sans-serif'; const maxW = W - 160 - ts * 1.25 - 200;
-    while (g.measureText(t).width > maxW && t.length > 4) t = t.slice(0, -2).trimEnd() + '…';
-    g.fillStyle = '#fff'; g.fillText(t, tx + ts * 1.25 + 28, y + (rowH - 16) / 2 + 2);
-    g.font = '30px "Fira Sans", sans-serif'; g.fillStyle = '#9aa1ad'; g.fillText(MH[e.muscle] || e.muscle || '', tx + ts * 1.25 + 28, y + (rowH - 16) / 2 + 40);
-    g.font = '44px Anton, Impact, sans-serif'; g.fillStyle = '#8ef14a'; g.textAlign = 'right'; g.fillText(`${n}×`, W - 110, y + (rowH - 16) / 2 + (lg ? -4 : 16));
-    if (lg) { const li = lg.items.find(it => it.ex === e.id), dn = li ? li.sets.filter(x => x.done) : [], T = exType(e), kk = s => setKey(T, s), bs = dn.reduce((a, s) => !a || kk(s) > kk(a) ? s : a, null);
-      if (bs) { g.font = '600 28px "Fira Sans", sans-serif'; g.fillStyle = '#c9ced6'; g.fillText(L('Best: ', 'Best: ') + fmtSet(e, bs), W - 110, y + (rowH - 16) / 2 + 38); } }
-    g.textAlign = 'left';
-  }
-  if (ex.length > maxRows) { g.font = '600 34px "Fira Sans", sans-serif'; g.fillStyle = '#9aa1ad'; g.fillText(L(`+ ${ex.length - maxRows} aur exercises`, `+ ${ex.length - maxRows} more exercises`), 100, top + rows.length * rowH + 40); }
-  rr(80, H - 230, W - 160, 140, 34); g.fillStyle = '#8ef14a'; g.fill();
-  g.fillStyle = '#10140c'; g.font = '44px Anton, Impact, sans-serif'; g.textAlign = 'center'; g.fillText(L('ARC LOG PAR TRACK KARO', 'TRACK IT ON ARC LOG'), W / 2, H - 165);
-  g.font = '600 30px "Fira Sans", sans-serif'; g.fillText('TEST VERSION', W / 2, H - 118); g.textAlign = 'left';
-  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/png'));
 }
 /* v158: what the overlays in story.js show, from the finished workout. Numbers the workout does not have stay empty and the overlays that need them are hidden. */
 function storyData(r) {
@@ -2873,7 +2823,7 @@ function storyData(r) {
 /* v140: Story Studio — Portrait 35mm Film overlay (760x1140) with viewfinder crosshair */
 async function storyOverlayStudio(r) {
   try { await document.fonts.load('80px Anton'); await document.fonts.load('800 40px "Fira Sans"'); await document.fonts.load('600 40px "Fira Sans"'); } catch (x) { }
-  const lg = r.log;
+  const lg = r.log, planOnly = !lg;   /* v172 (owner): a workout that is only shared, not done (saved workout, running workout), has the Arc Card alone, no other overlay */
   const wName = String(r.name || 'Workout').trim().toUpperCase();
   const nameFit = (g, max) => { let t = wName; if (g.measureText(t).width <= max) return t; while (t.length > 3 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t.trim() + '…'; };   /* v159: at the smallest size it still does not fit */
   const wDate = lg ? new Date(lg.start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase() : '';
@@ -2896,7 +2846,7 @@ async function storyOverlayStudio(r) {
   const runPaceStr = runKm > 0 && runSec > 0 ? paceTxt(runSec / runKm) : '';
   const runSpeedStr = runKm > 0 && runSec > 0 ? (runKm / (runSec / 3600)).toFixed(1) + ' km/h' : '';
   const muscles = [...new Set(r.items.map(it => exById(it.ex).muscle).filter(Boolean))].slice(0, 3).join(' · ').toUpperCase();
-  const exRows = r.items.slice(0, 6).map(it => {
+  const exRows = r.items.slice(0, 9).map(it => {
     const e = exById(it.ex), li = lg && lg.items.find(x => x.ex === it.ex), dn = li ? li.sets.filter(x => x.done) : [];
     const T = exType(e), bs = dn.reduce((a, s) => !a || setKey(T, s) > setKey(T, a) ? s : a, null);
     const bestW = bs && bs.w ? +bs.w : 0;
@@ -2927,7 +2877,7 @@ async function storyOverlayStudio(r) {
     if (res.size < 2 && slots[1]) res.add(1);
     return [...res];
   };
-  let tab = 'layout', style = 'checklist', accent = 'neon', surface = 'clear', pFilter = 'normal', dim = 0.15, bgPreset = 'midnight';
+  let tab = planOnly ? 'photo' : 'layout', style = 'card', accent = 'neon', surface = 'clear', pFilter = 'normal', dim = 0.15, bgPreset = 'midnight';
   let ox = 0.5, oy = 0.62, oScale = 1, oRot = 0;
   let collage = '1', activeSlot = -1, topZ = 2, slots = [mkSlot(0), mkSlot(1), mkSlot(2), mkSlot(3)];
   let snapX = false, snapY = false, leaving = false;
@@ -2940,14 +2890,16 @@ async function storyOverlayStudio(r) {
     dark: { fg: '#0f172a', sub: 'rgba(15,23,42,.70)', acc: '#15803d', accInk: '#ffffff', glass: 'rgba(255,255,255,.90)', bd: 'rgba(15,23,42,.22)', sh: 'rgba(255,255,255,.45)', dot: '#1e293b' }
   };
   const LAYOUTS = [
-    ['checklist', 'Routine'], ['card', 'Arc Card'], ['strava', 'Strava'], ['side', 'Minimal'],
+    ['checklist', 'Routine'], ['strava', 'Strava'], ['side', 'Minimal'],
     ['cinema', 'Cinema'], ['widget', 'iOS Widget'], ['pulse', 'Arc Gauge'],
     ['muscles', 'Muscle Map'], ['film', '35mm Film'], ['kinetic', 'Poster']
   ];
   if (SD) LAYOUTS.unshift(...STORY.styles.filter(x => STORY.ok(x[0], SD)).map(([k, hi, en]) => [k, L(hi, en)]));   /* v158: only the ones this workout can fill */
   /* where a layout starts; a layout the user has not moved goes to its own place when another one is picked */
-  const homeOf = st => isNew(st) ? STORY.at(st, SD) : { x: 0.5, y: st === 'film' ? 0.50 : 0.62, s: 1 };
-  style = LAYOUTS[0][0];   /* opens on the first one that fits: Naya Record after a record */
+  /* Arc Card: the whole screen; on a photo it starts smaller and lower, so the person can be seen */
+  const homeOf = st => isNew(st) ? STORY.at(st, SD) : st === 'card' ? (slots.some(s => s.photo) ? { x: 0.5, y: 0.64, s: 0.52 } : { x: 0.5, y: 0.485, s: 1 }) : { x: 0.5, y: st === 'film' ? 0.50 : 0.62, s: 1 };
+  if (planOnly) LAYOUTS.length = 0;
+  LAYOUTS.unshift(['card', 'Arc Card']);   /* v172 (owner): the Arc Card is first and open, over the whole screen, ready to share */
   const goHome = () => { const h = homeOf(style); ox = h.x; oy = h.y; oScale = h.s; oRot = 0; };
   const atHome = () => { const h = homeOf(style); return Math.abs(ox - h.x) < 0.001 && Math.abs(oy - h.y) < 0.001 && oScale === h.s && !oRot; };
   goHome();
@@ -3034,8 +2986,8 @@ async function storyOverlayStudio(r) {
     else if (surface === 'border') { g.strokeStyle = accent === 'dark' ? 'rgba(15,23,42,.58)' : 'rgba(255,255,255,.64)'; g.lineWidth = 3.5; g.stroke(); }
     g.restore(); return true;
   };
-  const cardRowsCount = Math.max(1, exRows.length);
-  const boxOf = () => isNew(style) ? STORY.box(style, SD) : style === 'card' ? [860, 290 + cardRowsCount * 116 + 100] : style === 'strava' ? [580, 560] : style === 'side' ? [680, 440] : style === 'cinema' ? [920, 210] : style === 'widget' ? [760, 420] : style === 'pulse' ? [660, 420] : style === 'checklist' ? [820, 200 + Math.min(5, exRows.length) * 60 + 80] : style === 'muscles' ? [840, 200 + musRows.length * 60 + 80] : style === 'film' ? [760, 1140] : [920, 380];
+  const CARD_W = 1040, CARD_H = 1460;   /* v172: fills the story, its text clear of Instagram's own top 250 and bottom 320 */
+  const boxOf = () => isNew(style) ? STORY.box(style, SD) : style === 'card' ? [CARD_W, CARD_H] : style === 'strava' ? [580, 560] : style === 'side' ? [680, 440] : style === 'cinema' ? [920, 210] : style === 'widget' ? [760, 420] : style === 'pulse' ? [660, 420] : style === 'checklist' ? [820, 200 + Math.min(5, exRows.length) * 60 + 80] : style === 'muscles' ? [840, 200 + musRows.length * 60 + 80] : style === 'film' ? [760, 1140] : [920, 380];
   const drawChecker = (g, W, H) => {
     const s = Math.max(24, Math.round(W / 24));
     g.fillStyle = '#1b2029'; g.fillRect(0, 0, W, H);
@@ -3211,65 +3163,81 @@ async function storyOverlayStudio(r) {
       if (bare) drawBox(g, -bw / 2, -bh / 2, bw, bh, 40, P);
       STORY.draw(g, style, P, SD, { ink: accent === 'dark', haze: !onlyOverlay && pFilter !== 'sticker' && !(bare && surface === 'solid') });
     } else if (style === 'card') {
-      const rows = exRows.slice(0, 6);
-      const cw = 860, headH = 274, rowH = 116, footH = 104, ch = headH + Math.max(1, rows.length) * rowH + footH;
-      drawBox(g, -cw / 2, -ch / 2, cw, ch, 40, P);
-      setSh(18);
-      const lx = -cw / 2 + 44, rx = cw / 2 - 44, top = -ch / 2;
-      brand(lx, top + 64, 42, 'left');
-      g.textAlign = 'right'; g.font = '700 22px "Fira Sans", sans-serif'; g.fillStyle = P.sub;
-      g.fillText(L('WORKOUT DONE', 'WORKOUT DONE') + (wDate ? ' · ' + wDate : ''), rx, top + 58);
-      g.textAlign = 'left';
-      let fs = 80; g.font = `${fs}px Anton, Impact, sans-serif`;
-      while (g.measureText(wName).width > cw - 88 && fs > 44) { fs -= 4; g.font = `${fs}px Anton, Impact, sans-serif`; }
-      g.fillStyle = P.fg; g.fillText(nameFit(g, cw - 88), lx, top + 162);
-      g.font = '700 28px "Fira Sans", sans-serif'; g.fillStyle = P.acc;
-      const sumLine = isRun ? [runDistStr, runPaceStr, runTimeStr].filter(Boolean).join('  ·  ') : [dur, sets + ' sets', vol ? vol + ' kg' : ''].filter(Boolean).join('  ·  ');
-      g.fillText(sumLine, lx, top + 216);
-      g.strokeStyle = P.bd; g.lineWidth = 2; g.beginPath(); g.moveTo(lx, top + 244); g.lineTo(rx, top + 244); g.stroke();
-      rows.forEach((er, idx) => {
-        const y = top + headH + idx * rowH;
-        g.save();
-        g.shadowColor = 'transparent'; g.shadowBlur = 0;
-        rr(g, lx, y, cw - 88, rowH - 14, 22);
-        g.fillStyle = accent === 'dark' ? 'rgba(15,23,42,.06)' : 'rgba(255,255,255,.08)';
-        g.fill();
-        g.strokeStyle = accent === 'dark' ? 'rgba(15,23,42,.12)' : 'rgba(255,255,255,.14)';
-        g.lineWidth = 1.5; g.stroke();
-        const th = exThumbs[er.id], ts = 76, tx = lx + 14, ty = y + 13;
-        rr(g, tx, ty, ts * 1.25, ts, 14); g.fillStyle = th ? '#ffffff' : 'rgba(255,255,255,.12)'; g.fill();
-        if (th) {
-          g.save(); rr(g, tx, ty, ts * 1.25, ts, 14); g.clip();
-          const sc = Math.min((ts * 1.25) / th.width, ts / th.height), iw = th.width * sc, ih = th.height * sc;
-          g.drawImage(th, tx + (ts * 1.25 - iw) / 2, ty + (ts - ih) / 2, iw, ih);
-          g.restore();
-        }
+      const cw = CARD_W, ch = CARD_H, n = r.items.length, rows = exRows.slice(0, n > 9 ? 8 : 9), more = n - rows.length;
+      const onPhoto = onlyOverlay || pFilter === 'sticker' || anyPhoto, ink = accent === 'dark';
+      drawBox(g, -cw / 2, -ch / 2, cw, ch, 48, P);
+      const lx = -cw / 2 + 44, rx = cw / 2 - 44, iw0 = cw - 88, top = -ch / 2, few = rows.length <= 4;
+      const fit = (t, max) => { t = String(t); if (g.measureText(t).width <= max) return t; while (t.length > 3 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t.trim() + '…'; };
+      /* a panel: light glass on the plain background, dark (Ink: white) glass on a photo so the text stays readable */
+      const panel = (x, y, w, h) => {
+        g.save(); g.shadowColor = 'transparent'; g.shadowBlur = 0; rr(g, x, y, w, h, 28);
+        g.fillStyle = onPhoto ? (ink ? 'rgba(255,255,255,.80)' : 'rgba(10,12,18,.62)') : ink ? 'rgba(15,23,42,.06)' : 'rgba(255,255,255,.08)'; g.fill();
+        g.strokeStyle = ink ? 'rgba(15,23,42,.12)' : 'rgba(255,255,255,.14)'; g.lineWidth = 2; g.stroke(); g.restore();
+      };
+      const pic = (er, x, y, w, h) => {
+        const th = exThumbs[er.id]; g.save(); g.shadowColor = 'transparent'; g.shadowBlur = 0;
+        rr(g, x, y, w, h, 18); g.fillStyle = th ? '#ffffff' : 'rgba(255,255,255,.12)'; g.fill();
+        if (th) { g.clip(); const sc = Math.min(w / th.width, h / th.height), iw = th.width * sc, ih = th.height * sc; g.drawImage(th, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); }
         g.restore();
-        let nm = er.name; g.font = '700 28px "Fira Sans", sans-serif';
-        const nmMax = cw - 88 - ts * 1.25 - 210;
-        while (g.measureText(nm).width > nmMax && nm.length > 4) nm = nm.slice(0, -2) + '…';
-        g.textAlign = 'left'; g.fillStyle = P.fg; g.fillText(nm, tx + ts * 1.25 + 22, y + 48);
-        g.font = '600 21px "Fira Sans", sans-serif'; g.fillStyle = P.sub;
-        g.fillText(er.muscle, tx + ts * 1.25 + 22, y + 78);
-        const erIsRun = exType(er.ex).k === 'kt';
-        if (erIsRun && er.best) {
-          g.textAlign = 'right'; g.font = '700 24px "Fira Sans", sans-serif'; g.fillStyle = P.acc;
-          g.fillText(er.best, rx - 20, y + 62);
-        } else {
-          g.textAlign = 'right'; g.font = '36px Anton, Impact, sans-serif'; g.fillStyle = P.acc;
-          g.fillText(er.sets + '×', rx - 20, y + (er.bestShort ? 48 : 62));
-          if (er.bestShort) {
-            g.font = '600 21px "Fira Sans", sans-serif'; g.fillStyle = P.sub;
-            g.fillText(er.bestShort, rx - 20, y + 78);
-          }
+      };
+      let fs = 108; g.font = `${fs}px Anton, Impact, sans-serif`;
+      const hp = onPhoto ? 26 : 0, hx = lx + hp, hr = rx - hp, hw = hr - hx;   /* on a photo the title has a panel too */
+      while (g.measureText(wName).width > hw && fs > 52) { fs -= 4; g.font = `${fs}px Anton, Impact, sans-serif`; }
+      if (hp) panel(lx, top + 24, iw0, 118 + fs + (few ? 14 : 74) - 14);
+      setSh(18);
+      brand(hx, top + 92, 54, 'left');
+      g.textAlign = 'right'; g.font = '800 27px "Fira Sans", sans-serif'; g.fillStyle = P.sub;
+      g.fillText(planOnly ? L('MERA WORKOUT', 'MY WORKOUT') : 'WORKOUT DONE' + (wDate ? ' · ' + wDate : ''), hr, top + 86);
+      g.textAlign = 'left';
+      g.font = `${fs}px Anton, Impact, sans-serif`; g.fillStyle = P.fg; g.fillText(nameFit(g, hw), hx, top + 118 + fs);
+      let y0 = top + 118 + fs + 34;
+      if (few) {   /* few exercises: the numbers get big tiles of their own */
+        const tw = (iw0 - 20 * (stats.length - 1)) / stats.length, th = 190;
+        stats.forEach(([lb, vl], i) => {
+          const x = lx + i * (tw + 20); panel(x, y0, tw, th); g.textAlign = 'center';
+          g.font = '800 25px "Fira Sans", sans-serif'; g.fillStyle = P.sub; g.fillText(lb, x + tw / 2, y0 + 50);
+          let z = 82; g.font = `${z}px Anton, Impact, sans-serif`; while (g.measureText(vl).width > tw - 36 && z > 30) { z -= 2; g.font = `${z}px Anton, Impact, sans-serif`; }
+          g.fillStyle = i ? P.fg : P.acc; g.fillText(vl, x + tw / 2, y0 + 146);
+        });
+        y0 += th + 20;
+      } else {
+        g.font = '800 36px "Fira Sans", sans-serif'; g.fillStyle = P.acc;
+        g.fillText(fit(planOnly ? `${n} exercises  ·  ${sets} sets` : isRun ? [runDistStr, runPaceStr, runTimeStr].filter(Boolean).join('  ·  ') : [dur, sets + ' sets', vol ? vol + ' kg' : '', runDistStr].filter(Boolean).join('  ·  '), hw), hx, y0 + 26);
+        y0 += 60 + (hp ? 14 : 0);
+      }
+      const footY = ch / 2 - 130, moreH = more > 0 ? 50 : 0, gap = 14, rowH = (footY - 24 - moreH - y0 + gap) / Math.max(1, rows.length);
+      const isKt = er => exType(er.ex).k === 'kt';
+      rows.forEach((er, idx) => {
+        const y = y0 + idx * rowH, h = rowH - gap; panel(lx, y, iw0, h);
+        const bestTxt = isKt(er) ? er.best : er.bestShort;
+        if (rows.length === 1) {   /* one exercise (most runs): its picture large, the text under it */
+          const ph = h - 230, pw = Math.min(iw0 - 56, ph * 1.5); pic(er, -pw / 2, y + 28, pw, ph); g.textAlign = 'center';
+          let z = 58; g.font = `${z}px Anton, Impact, sans-serif`; while (g.measureText(er.name).width > iw0 - 80 && z > 34) { z -= 2; g.font = `${z}px Anton, Impact, sans-serif`; }
+          g.fillStyle = P.fg; g.fillText(fit(er.name, iw0 - 80), 0, y + ph + 108);
+          g.font = '800 34px "Fira Sans", sans-serif'; g.fillStyle = P.acc; g.fillText(fit([`${er.sets} ${er.sets === 1 ? 'set' : 'sets'}`, bestTxt].filter(Boolean).join('  ·  '), iw0 - 80), 0, y + ph + 164);
+          g.textAlign = 'left'; return;
         }
+        const ph = h - 24, pw = Math.min(ph * 1.25, 330), tx = lx + 12 + pw + 26, big = h >= 150, cy = y + h / 2;
+        pic(er, lx + 12, y + 12, pw, ph);
+        const cnt = er.sets + '×', cz = big ? 62 : 42; g.font = `${cz}px Anton, Impact, sans-serif`; const cntW = g.measureText(cnt).width;
+        g.textAlign = 'right'; g.fillStyle = P.acc; g.fillText(cnt, rx - 26, cy + cz * 0.38);
+        g.textAlign = 'left'; const tw = rx - 26 - cntW - 24 - tx, nz = big ? 38 : 31, sz = big ? 28 : 24;
+        g.font = `800 ${nz}px "Fira Sans", sans-serif`;
+        /* a long name goes on two lines when the row is high enough */
+        let l1 = er.name, l2 = '';
+        if (big && g.measureText(l1).width > tw) { const w = er.name.split(' '); l1 = w.shift(); while (w.length && g.measureText(l1 + ' ' + w[0]).width <= tw) l1 += ' ' + w.shift(); l2 = w.join(' '); }
+        const sub = big ? [er.muscle, bestTxt].filter(Boolean) : [bestTxt || er.muscle].filter(Boolean), lines = 1 + (l2 ? 1 : 0), tot = lines * nz * 1.12 + sub.length * sz * 1.3; let ty = cy - tot / 2 + nz * 0.86;
+        g.fillStyle = P.fg; g.fillText(fit(l1, tw), tx, ty); if (l2) { ty += nz * 1.12; g.fillText(fit(l2, tw), tx, ty); }
+        g.font = `600 ${sz}px "Fira Sans", sans-serif`; ty += sz * 0.3 + nz * 0.1;
+        sub.forEach(t => { ty += sz * 1.2; g.fillStyle = t === bestTxt ? P.fg : P.sub; g.fillText(fit(t, tw), tx, ty); });
       });
+      if (more > 0) { g.textAlign = 'left'; g.font = '800 30px "Fira Sans", sans-serif'; g.fillStyle = P.sub; g.fillText(L(`+ ${more} aur exercises`, `+ ${more} more exercises`), lx + 8, footY - 34); }
       g.save();
       g.shadowColor = 'transparent'; g.shadowBlur = 0;
-      rr(g, lx, ch / 2 - 76, cw - 88, 56, 18); g.fillStyle = P.acc; g.fill();
-      g.fillStyle = P.accInk; g.font = '30px Anton, Impact, sans-serif'; g.textAlign = 'center';
-      g.fillText(L('TRACK IT ON ARC LOG', 'TRACK IT ON ARC LOG'), 0, ch / 2 - 38);
-      g.restore();
+      rr(g, lx, footY, iw0, 86, 26); g.fillStyle = P.acc; g.fill();
+      g.fillStyle = P.accInk; g.font = '42px Anton, Impact, sans-serif'; g.textAlign = 'center';
+      g.fillText('TRACK IT ON ARC LOG', 0, footY + 58);
+      g.restore(); g.textAlign = 'left';
     } else if (style === 'strava') {
       const cw = 560, ch = 540;
       drawBox(g, -cw / 2, -ch / 2, cw, ch, 40, P);
@@ -3475,7 +3443,7 @@ async function storyOverlayStudio(r) {
     <div class="ov-panel" id="ovPanel">
       <div class="ov-tray" id="ovTray"></div>
       <div class="ov-tabs" id="ovTabs">
-        <button type="button" class="ov-tab on" data-tb="layout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>${L('Layout', 'Layout')}</span></button>
+        <button type="button" class="ov-tab" data-tb="layout"${planOnly ? ' hidden' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>${L('Layout', 'Layout')}</span></button>
         <button type="button" class="ov-tab" data-tb="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>${L('Photo', 'Photo')}</span></button>
         <button type="button" class="ov-tab" data-tb="style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z"/></svg><span>${L('Style', 'Style')}</span></button>
         <button type="button" class="ov-tab" data-tb="filter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg><span>${L('Filter', 'Filter')}</span></button>
@@ -3552,6 +3520,7 @@ async function storyOverlayStudio(r) {
     }
   };
   const paint = () => {
+    emptyEl.classList.toggle('low', style === 'card');   /* the Arc Card fills the screen: the photo buttons go under it */
     emptyEl.hidden = collage !== '1' || !!slots[0].photo || pFilter === 'sticker';
     syncUndoRedo();
     drawScene(ctx, cv.width, cv.height, false, false);
@@ -3593,7 +3562,7 @@ async function storyOverlayStudio(r) {
   const loadFiles = async fileList => {
     const files = [...(fileList || [])].filter(Boolean).slice(0, (collage === 'free' || collage === '1') ? 12 : 4);
     if (!files.length) return;
-    const pre = snap();
+    const pre = snap(), own = style === 'card' && atHome();
     setLoading(true, files.length > 1 ? L('Photos load ho rahi hain…', 'Loading photos…') : L('Photo load ho rahi hai…', 'Loading photo…'));
     await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
     try {
@@ -3638,6 +3607,7 @@ async function storyOverlayStudio(r) {
         activeSlot = collage === '1' ? -1 : tIdx;
       }
       if (pFilter === 'sticker') pFilter = 'normal';
+      if (own) goHome();
       renderTray(); paint();
     } catch (e) { toast(L('Photo load nahi hui, dobara try karo', 'Could not load photo'), 'bad'); }
     setLoading(false);
@@ -3869,12 +3839,14 @@ async function storyOverlayStudio(r) {
     if (b.dataset.a === 'rmPhoto') {
       const rIdx = activeSlot >= 0 ? activeSlot : (collage === '1' ? 0 : -1);
       if (rIdx < 0 || !slots[rIdx] || !slots[rIdx].photo) { toast(L('Pehle photo par tap karo', 'Tap a photo first'), 'info'); return; }
+      const own = style === 'card' && atHome();
       pushHist();
       if (collage === 'free' && slots.length > 2) slots.splice(rIdx, 1);
       else {
         const prev = slots[rIdx] || mkSlot(rIdx);
         slots[rIdx] = { ...mkSlot(rIdx), fx: prev.fx, fy: prev.fy, fScale: prev.fScale, fRot: prev.fRot, z: prev.z };
       }
+      if (own) goHome();
       activeSlot = -1; renderTray(); return paint();
     }
     if (b.dataset.a === 'cam') return m.querySelector('#ovCamIn').click();
