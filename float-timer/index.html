@@ -41,10 +41,8 @@ section{margin-top:26px}
 .clock:fullscreen{margin:0;border-radius:0;aspect-ratio:auto;background:#101317}
 .fs{position:absolute;left:0;right:0;bottom:12vh;padding:0 24px;text-align:center}
 .fs b{display:block;font-size:21px}.fs span{color:var(--mute)}
-.fs button{display:block;margin:18px auto 0;min-height:48px;padding:0 24px;border-radius:16px;background:var(--sf2);font-weight:600}
 .mini .fs{display:none}
 #info{margin-top:26px;overflow-wrap:anywhere}
-#full{min-height:44px;padding:0;background:none;color:var(--ok);font-weight:600;text-align:left}
 </style>
 </head>
 <body>
@@ -52,7 +50,7 @@ section{margin-top:26px}
 
 <div class="seg" id="mode"><button data-v="sw" aria-pressed="true">Stopwatch</button><button data-v="tm" aria-pressed="false">Timer</button></div>
 <div class="chips" id="durs" hidden></div>
-<div class="clock" id="box"><video id="v" muted playsinline disableremoteplayback></video><div class="fs"><b>Now go to your home screen</b><span>The clock becomes a small window. Then open Instagram.</span><button id="fsx">Close full screen</button></div></div>
+<div class="clock" id="box"><video id="v" muted playsinline disableremoteplayback></video><div class="fs"><b id="fst"></b><span>Press Home and the clock keeps floating</span><div class="row"><button id="fsp">Pause</button><button id="fsx">Close</button></div></div></div>
 <p id="st" role="status">Loading…</p>
 <div class="row"><button id="go" disabled>Start</button><button id="reset" disabled>Reset</button></div>
 <button id="float" disabled>Float over other apps</button>
@@ -60,20 +58,27 @@ section{margin-top:26px}
 
 <section id="last" hidden><h2>Last test</h2><div id="res"><b></b><p></p><p class="dim"></p></div></section>
 
+<section><h2>When the clock starts</h2><p class="dim">Pick one, press Start, then press Home.</p>
+<div class="ways" id="then">
+<button data-v="full"><b>1. Big clock</b><small>Fills the screen. Press Home and it becomes a small window</small></button>
+<button data-v="win"><b>2. Small window at once</b><small>Floats from the start, also over this page</small></button>
+<button data-v="stay"><b>3. Stay on this page</b><small>Tries to float by itself. Wait 10 seconds before you press Home</small></button>
+</div></section>
+
 <section><h2>Way to float</h2><p class="dim">Try both. Keep the one that never stops.</p>
 <div class="ways" id="way">
 <button data-v="A" aria-pressed="false"><b>A. Ready-made clock</b><small>Plays a silent video of a running clock</small></button>
 <button data-v="B" aria-pressed="true"><b>B. Live clock</b><small>Draws the clock itself, so there is no time to drag</small></button>
 </div></section>
 
-<section><h2>Full screen first</h2><p class="dim">If the button above does not float the clock, open it full screen and go to your home screen.</p><button id="full" disabled>Open full screen</button></section>
+
 <p class="dim" id="info"></p>
 
 <script>
 {
 const $ = i => document.getElementById(i), v = $('v'), LONG = 3600;   // both clock videos cover 60 minutes
 const DURS = [[30, '30 s'], [60, '1 min'], [90, '1:30'], [120, '2 min'], [300, '5 min']];
-let mode = 'sw', way = 'B', dur = 60, acc = 0, t0 = 0;                // acc: ms counted before the last start, t0: last start or 0
+let mode = 'sw', way = 'B', then = 'full', dur = 60, acc = 0, t0 = 0;                // acc: ms counted before the last start, t0: last start or 0
 let clips = {}, stream = null, worker = null, ours = 0, away = null, upShown = false;
 const now = () => Date.now(), ms = () => acc + (t0 ? now() - t0 : 0), secs = () => mode === 'tm' ? dur : 0;
 let mini = false, fsMin = 0, seekAt = 0, direct = '';                  // mini: Chrome shrank the full screen clock into its own small window
@@ -116,12 +121,13 @@ async function source() {
 
 /* ---- buttons ---- */
 function paint() {
-  for (const [id, val] of [['mode', mode], ['way', way], ['durs', String(dur)]])
+  for (const [id, val] of [['mode', mode], ['way', way], ['then', then], ['durs', String(dur)]])
     for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === val);
   $('durs').hidden = mode !== 'tm';
   const up = mode === 'tm' && ms() >= dur * 1000;
   $('go').textContent = t0 ? 'Pause' : ms() ? 'Resume' : 'Start';
   $('go').disabled = up;
+  $('fsp').textContent = $('go').textContent; $('fsp').disabled = up; $('fst').textContent = up ? 'Time is up' : t0 ? 'Running' : 'Paused';
   $('st').textContent = up ? 'Time is up' : floating() ? 'Floating. Open Instagram now.' : t0 ? 'Running' : ms() ? 'Paused' : 'Ready';
   if (up && !upShown && document.visibilityState === 'visible' && navigator.vibrate) navigator.vibrate([200, 100, 200]);
   upShown = up;
@@ -137,15 +143,30 @@ async function change(f) {
   lock(true); $('st').textContent = 'Loading…';
   try { await source(); lock(false); } catch (e) { $('err').textContent = e.message; $('st').textContent = 'Not available'; }
 }
-function lock(on) { for (const i of ['go', 'reset', 'float', 'full']) $(i).disabled = on; if (!on) paint(); }
+function lock(on) { for (const i of ['go', 'reset', 'float']) $(i).disabled = on; if (!on) paint(); }
 
 $('durs').innerHTML = DURS.map(([s, t]) => `<button data-v="${s}">${t}</button>`).join('');
-$('go').onclick = () => t0 ? pause() : start();
+$('go').onclick = () => { if (t0) return pause(); start(); $('err').textContent = ''; if (then === 'full') full(); if (then === 'win') floatNow(); };
+$('fsp').onclick = () => t0 ? pause() : start();
+$('then').onclick = e => { const b = e.target.closest('button'); if (b) { then = b.dataset.v; try { localStorage.setItem('then', then); } catch (e) {} arm(); paint(); } };
+/* 3: everything a page can ask for. Chrome decides, and by its rules it wants a video with sound, or a tap just before. */
+function arm() {
+  const on = then === 'stay';
+  if ('autoPictureInPicture' in v) v.autoPictureInPicture = on;
+  try { navigator.mediaSession.setActionHandler('enterpictureinpicture', on ? alone : null); } catch (e) {}
+}
+let auto = '';
+function alone() {
+  if (then !== 'stay' || !t0 || floating()) return;
+  auto = 'no answer from the browser';
+  return v.requestPictureInPicture().then(() => auto = '', e => auto = e.name + ': ' + e.message);
+}
 $('reset').onclick = reset;
 $('mode').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== mode) change(() => mode = b.dataset.v); };
 $('way').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== way) change(() => way = b.dataset.v); };
 $('durs').onclick = e => { const b = e.target.closest('button'); if (b) { dur = +b.dataset.v; reset(); } };
-$('float').onclick = async () => {
+$('float').onclick = floatNow;
+async function floatNow() {
   $('err').textContent = '';
   if (document.pictureInPictureElement) { if (away) away.mine = true; return document.exitPictureInPicture(); }
   if (mode === 'tm' && ms() >= dur * 1000) reset();
@@ -161,14 +182,13 @@ $('float').onclick = async () => {
     await full();                                 // the other way: full screen, then home
   }
   info(); paint();
-};
+}
 /* The box goes full screen, not the video: so Chrome shows no video buttons and no bar to drag. */
 async function full() {
   start(); fsMin = Math.min(innerWidth, innerHeight);
-  try { await $('box').requestFullscreen({ navigationUI: 'hide' }); }
+  try { await $('box').requestFullscreen({ navigationUI: 'show' }); }
   catch (e) { $('err').textContent += ' Full screen did not open, ' + e.name + ': ' + e.message; }
 }
-$('full').onclick = () => { $('err').textContent = ''; full(); };
 $('fsx').onclick = () => document.exitFullscreen();
 function shrink() {
   const m = document.fullscreenElement === $('box') && Math.min(innerWidth, innerHeight) < fsMin * .8;
@@ -232,7 +252,7 @@ async function report() {
   const quick = out < 5 || !a.ready;
   if (quick && a.mine) return;                    // too short to say anything
   let ok = false, head, more;
-  if (quick) { head = 'Window closed at once'; more = a.by === 'button' ? 'Try "Open full screen" below.' : 'It was open for less than 5 seconds.'; } else
+  if (quick) { head = 'Window closed at once'; more = a.by === 'button' ? 'Try "Big clock" below.' : 'It was open for less than 5 seconds.'; } else
   if (a.paused) { head = 'Clock was paused'; more = `After ${mmss((a.paused - a.at) / 1000)}. If you did not press pause, the phone did it.`; }
   else if (back > 4000) { head = 'Window was closed'; more = `${mmss(back / 1000)} before you came back. If you did not close it, the phone did it.`; }
   else if (way === 'A') {
@@ -250,8 +270,9 @@ async function report() {
   $('last').hidden = false;
 }
 document.addEventListener('visibilitychange', () => {
-  if (!seen()) { if (mini) { mini = false; $('box').classList.remove('mini'); left(); } return; }
+  if (!seen()) { if (mini) { mini = false; $('box').classList.remove('mini'); left(); } alone(); return; }
   shrink();
+  if (auto) { const r = $('res'); r.className = 'bad'; r.children[0].textContent = 'Did not float by itself'; r.children[1].textContent = 'Way 1 or 2 is needed.'; r.children[2].textContent = auto; $('last').hidden = false; auto = ''; }
   if (away && away.closed) report();
   if (!floating()) sync();
   paint();
@@ -271,6 +292,8 @@ function clip(m) {
     return URL.createObjectURL(await r.blob());
   })().catch(() => { clips[m] = null; throw new Error('The clock did not load. Check your internet and open the page again.'); });
 }
+try { const t = localStorage.getItem('then'); if (/^(full|win|stay)$/.test(t)) then = t; } catch (e) {}
+arm();
 change(() => {}).then(() => clip('tm')).catch(() => {});
 setInterval(() => $('go').disabled && $('float').disabled || paint(), 250);
 }
