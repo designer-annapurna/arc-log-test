@@ -1,5 +1,5 @@
 /* Newest files from the net, the saved copy without internet. */
-const C = 'float-test-1';
+const C = 'float-test-2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

@@ -37,6 +37,13 @@ section{margin-top:26px}
 .ways [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ok)}
 #res{background:var(--sf);border-radius:18px;padding:14px 16px}
 #res b{display:block;font-size:18px;color:var(--ok)}#res.bad b{color:var(--warn)}
+.clock:not(:fullscreen) .fs{display:none}
+.clock:fullscreen{margin:0;border-radius:0;aspect-ratio:auto;background:#101317}
+.fs{position:absolute;left:0;right:0;bottom:12vh;padding:0 24px;text-align:center}
+.fs b{display:block;font-size:21px}.fs span{color:var(--mute)}
+.fs button{display:block;margin:18px auto 0;min-height:48px;padding:0 24px;border-radius:16px;background:var(--sf2);font-weight:600}
+.mini .fs{display:none}
+#info{margin-top:26px;overflow-wrap:anywhere}
 #full{min-height:44px;padding:0;background:none;color:var(--ok);font-weight:600;text-align:left}
 </style>
 </head>
@@ -45,7 +52,7 @@ section{margin-top:26px}
 
 <div class="seg" id="mode"><button data-v="sw" aria-pressed="true">Stopwatch</button><button data-v="tm" aria-pressed="false">Timer</button></div>
 <div class="chips" id="durs" hidden></div>
-<div class="clock"><video id="v" muted playsinline disableremoteplayback></video></div>
+<div class="clock" id="box"><video id="v" muted playsinline disableremoteplayback></video><div class="fs"><b>Now go to your home screen</b><span>The clock becomes a small window. Then open Instagram.</span><button id="fsx">Close full screen</button></div></div>
 <p id="st" role="status">Loading…</p>
 <div class="row"><button id="go" disabled>Start</button><button id="reset" disabled>Reset</button></div>
 <button id="float" disabled>Float over other apps</button>
@@ -55,20 +62,22 @@ section{margin-top:26px}
 
 <section><h2>Way to float</h2><p class="dim">Try both. Keep the one that never stops.</p>
 <div class="ways" id="way">
-<button data-v="A" aria-pressed="true"><b>A. Ready-made clock</b><small>Plays a silent video of a running clock</small></button>
-<button data-v="B" aria-pressed="false"><b>B. Live clock</b><small>Draws the clock while you are in other apps</small></button>
+<button data-v="A" aria-pressed="false"><b>A. Ready-made clock</b><small>Plays a silent video of a running clock</small></button>
+<button data-v="B" aria-pressed="true"><b>B. Live clock</b><small>Draws the clock itself, so there is no time to drag</small></button>
 </div></section>
 
-<section><h2>If Float does nothing</h2><p class="dim">Open the clock full screen, then go to the home screen of your phone. It may shrink into a small window by itself.</p><button id="full" disabled>Open full screen</button></section>
+<section><h2>Full screen first</h2><p class="dim">If the button above does not float the clock, open it full screen and go to your home screen.</p><button id="full" disabled>Open full screen</button></section>
+<p class="dim" id="info"></p>
 
 <script>
 {
 const $ = i => document.getElementById(i), v = $('v'), LONG = 3600;   // both clock videos cover 60 minutes
 const DURS = [[30, '30 s'], [60, '1 min'], [90, '1:30'], [120, '2 min'], [300, '5 min']];
-let mode = 'sw', way = 'A', dur = 60, acc = 0, t0 = 0;                // acc: ms counted before the last start, t0: last start or 0
+let mode = 'sw', way = 'B', dur = 60, acc = 0, t0 = 0;                // acc: ms counted before the last start, t0: last start or 0
 let clips = {}, stream = null, worker = null, ours = 0, away = null, upShown = false;
 const now = () => Date.now(), ms = () => acc + (t0 ? now() - t0 : 0), secs = () => mode === 'tm' ? dur : 0;
-const floating = () => document.pictureInPictureElement === v;
+let mini = false, fsMin = 0, seekAt = 0, direct = '';                  // mini: Chrome shrank the full screen clock into its own small window
+const floating = () => mini || document.pictureInPictureElement === v;
 const installed = () => matchMedia('(display-mode: standalone)').matches;
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
@@ -78,7 +87,7 @@ function play() { return v.play().catch(e => { if (e.name !== 'AbortError') $('e
 function halt() { if (!v.paused) { ours = now(); v.pause(); } }
 function sync(force) {
   if (way === 'B') { if (worker) worker.postMessage({ st: { acc, t0, dur: secs() } }); play(); return; }   // a live clock keeps playing, the worker holds the digits
-  if (v.readyState && (force || Math.abs(v.currentTime - target()) > .25)) v.currentTime = Math.min(target(), v.duration || LONG);
+  if (v.readyState && (force || Math.abs(v.currentTime - target()) > .25)) { seekAt = now(); v.currentTime = Math.min(target(), v.duration || LONG); }
   if (t0) play(); else halt();
 }
 async function source() {
@@ -123,7 +132,7 @@ function reset() { away = null; acc = 0; t0 = 0; sync(true); paint(); }
 async function change(f) {
   away = null;
   $('err').textContent = '';
-  if (floating()) await document.exitPictureInPicture().catch(() => {});
+  if (document.pictureInPictureElement) await document.exitPictureInPicture().catch(() => {});
   f(); acc = 0; t0 = 0; paint();
   lock(true); $('st').textContent = 'Loading…';
   try { await source(); lock(false); } catch (e) { $('err').textContent = e.message; $('st').textContent = 'Not available'; }
@@ -138,17 +147,50 @@ $('way').onclick = e => { const b = e.target.closest('button'); if (b && b.datas
 $('durs').onclick = e => { const b = e.target.closest('button'); if (b) { dur = +b.dataset.v; reset(); } };
 $('float').onclick = async () => {
   $('err').textContent = '';
-  if (floating()) return document.exitPictureInPicture();
-  if (!v.requestPictureInPicture || !document.pictureInPictureEnabled) { $('err').textContent = 'Float is not available in this browser. Try the full screen way below.'; return; }
+  if (document.pictureInPictureElement) { if (away) away.mine = true; return document.exitPictureInPicture(); }
   if (mode === 'tm' && ms() >= dur * 1000) reset();
   start();
-  try { await v.requestPictureInPicture(); } catch (e) { $('err').textContent = 'Float did not open: ' + e.name + '. ' + e.message; }
-  paint();
+  try {
+    if (!v.requestPictureInPicture) throw new Error('this browser has no float request');
+    if (!document.pictureInPictureEnabled) throw new Error('this browser has floating turned off');
+    await Promise.race([v.requestPictureInPicture(), new Promise((_, no) => setTimeout(no, 2500, new Error('no answer from the browser')))]);
+    direct = 'opened';
+  } catch (e) {
+    direct = 'failed, ' + e.name + ': ' + e.message;
+    $('err').textContent = 'Direct float ' + direct;
+    await full();                                 // the other way: full screen, then home
+  }
+  info(); paint();
 };
-$('full').onclick = () => { start(); (v.requestFullscreen ? v.requestFullscreen() : Promise.reject(new Error('no full screen'))).catch(e => $('err').textContent = 'Full screen did not open: ' + e.message); };
+/* The box goes full screen, not the video: so Chrome shows no video buttons and no bar to drag. */
+async function full() {
+  start(); fsMin = Math.min(innerWidth, innerHeight);
+  try { await $('box').requestFullscreen({ navigationUI: 'hide' }); }
+  catch (e) { $('err').textContent += ' Full screen did not open, ' + e.name + ': ' + e.message; }
+}
+$('full').onclick = () => { $('err').textContent = ''; full(); };
+$('fsx').onclick = () => document.exitFullscreen();
+function shrink() {
+  const m = document.fullscreenElement === $('box') && Math.min(innerWidth, innerHeight) < fsMin * .8;
+  if (m === mini) return;
+  mini = m; $('box').classList.toggle('mini', m);
+  if (m) watch('full screen'); else left();
+  paint();
+}
+addEventListener('resize', shrink);
+document.addEventListener('fullscreenchange', shrink);
+v.addEventListener('seeked', () => {              // the count is the truth: a dragged video goes back to it
+  if (way === 'A' && now() - seekAt > 700 && Math.abs(v.currentTime - target()) > .6) sync(true);
+});
+function info() {
+  const u = navigator.userAgent, b = navigator.userAgentData, ch = (u.match(/Chrome\/(\d+)/) || [])[1];
+  const name = /SamsungBrowser/.test(u) ? 'Samsung Internet' : /; wv\)/.test(u) ? 'a browser inside another app' : b && b.brands.some(x => x.brand === 'Google Chrome') ? 'Chrome' : 'Chromium browser';
+  $('info').textContent = `Opened in ${name}${ch ? ' ' + ch : ''}${b ? ', ' + b.platform : ''}, ${installed() ? 'installed app' : 'browser tab'}. Direct float: ${direct || (document.pictureInPictureEnabled ? 'offered by the browser' : 'not offered by the browser')}.`;
+}
+info();
 
 /* ---- what happens to the small window ---- */
-v.addEventListener('enterpictureinpicture', () => { $('float').textContent = 'Close the small window'; watch(); paint(); });
+v.addEventListener('enterpictureinpicture', () => { $('float').textContent = 'Close the small window'; watch('button'); paint(); });
 v.addEventListener('leavepictureinpicture', () => { $('float').textContent = 'Float over other apps'; left(); paint(); });
 v.addEventListener('pause', () => {
   if (now() - ours < 400 || v.ended || !t0) return;
@@ -167,9 +209,9 @@ v.addEventListener('play', () => { if (way === 'A' && !t0 && floating() && ms())
    Chrome may call a page "visible" while its video floats, so the window itself is what counts. ---- */
 const frames = () => v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : 0;
 const seen = () => document.visibilityState === 'visible';
-function watch() {
+function watch(by) {
   if (away || !t0) return;
-  const a = away = { at: now(), ready: false };
+  const a = away = { at: now(), ready: false, by };
   setTimeout(() => {                              // one second later the clock runs evenly
     if (away !== a) return;
     Object.assign(a, { at: now(), pos: v.currentTime, fr: frames(), ready: true });
@@ -185,10 +227,12 @@ async function left() {
 }
 async function report() {
   const a = away; away = null;
-  if (!a || !a.ready) return;
-  const w = await a.w, out = (a.closed - a.at) / 1000, back = now() - a.closed;
-  if (out < 5) return;                            // too short to say anything
+  if (!a) return;
+  const back = now() - a.closed, w = await a.w, out = (a.closed - a.at) / 1000;
+  const quick = out < 5 || !a.ready;
+  if (quick && a.mine) return;                    // too short to say anything
   let ok = false, head, more;
+  if (quick) { head = 'Window closed at once'; more = a.by === 'button' ? 'Try "Open full screen" below.' : 'It was open for less than 5 seconds.'; } else
   if (a.paused) { head = 'Clock was paused'; more = `After ${mmss((a.paused - a.at) / 1000)}. If you did not press pause, the phone did it.`; }
   else if (back > 4000) { head = 'Window was closed'; more = `${mmss(back / 1000)} before you came back. If you did not close it, the phone did it.`; }
   else if (way === 'A') {
@@ -202,11 +246,12 @@ async function report() {
   }
   const r = $('res'); r.className = ok ? '' : 'bad';
   r.children[0].textContent = head; r.children[1].textContent = more;
-  r.children[2].textContent = `Way ${way}, ${mode === 'tm' ? 'timer' : 'stopwatch'}, floated for ${mmss(out)}, ${installed() ? 'installed app' : 'browser tab'}`;
+  r.children[2].textContent = `Way ${way}, ${mode === 'tm' ? 'timer' : 'stopwatch'}, floated for ${mmss(out)} from ${a.by}, ${installed() ? 'installed app' : 'browser tab'}`;
   $('last').hidden = false;
 }
 document.addEventListener('visibilitychange', () => {
-  if (!seen()) return;
+  if (!seen()) { if (mini) { mini = false; $('box').classList.remove('mini'); left(); } return; }
+  shrink();
   if (away && away.closed) report();
   if (!floating()) sync();
   paint();
